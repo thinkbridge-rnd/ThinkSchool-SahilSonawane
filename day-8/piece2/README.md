@@ -30,6 +30,8 @@ CREATE INDEX [IX_Quotes_AuthorId] ON [Quotes] ([AuthorId]);
 
 Plan (actual):
 
+![Before: Index Seek + Key Lookup](evidence/before-plan-key-lookup.png)
+
 ```
 SELECT <- Nested Loops (Inner Join) <- Index Seek  [IX_Quotes_AuthorId]       100 rows, 1%
                                     <- Key Lookup  [CIX_Quotes_CreatedAt_Id]  100 rows, 99% of the cost
@@ -56,6 +58,8 @@ It replaces the plain index (same key), so there is no duplicate index to mainta
 ## After (Stage 4): covering index, no Key Lookup
 
 Plan (actual):
+
+![After: covering Index Seek, no Key Lookup](evidence/after-plan-covering-seek.png)
 
 ```
 SELECT <- Index Seek [IX_Quotes_AuthorId_Covering]   100 of 100 rows, 100% of the cost
