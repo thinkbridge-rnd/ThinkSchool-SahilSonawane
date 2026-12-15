@@ -306,3 +306,937 @@ dotnet test day-3/piece4/QuotesApi.Tests
 -   A test name should read like a specification: `Method_State_Expected`.
 -   Test the **edges** of every rule, not just the middle.
 -   Prefer explicit arrangement in each test over shared setup.
+
+
+
+
+# **Day 3 — xUnit with Fluent Assertions**
+
+This task teaches you how to write **unit tests for individual classes and methods in your Quotes API**.
+
+The goal is not just to check whether your API works. It is to test whether each individual piece of your application behaves correctly.
+
+Your assignment asks you to use three testing libraries:
+
+1. **xUnit** — runs your tests.
+2. **FluentAssertions** — makes test assertions easier to read.
+3. **NSubstitute or Moq** — creates fake dependencies for testing.
+
+It also asks you to write at least 20 unit tests covering validators, the `Quote.Create` factory, refresh-token reuse detection and services that use `IClock`.
+
+Let's understand everything step by step.
+
+## **1. What is a unit test?**
+
+A unit test checks one small unit of your application, usually one method or class, independently.
+
+Imagine your Quotes API has a method:
+
+```
+public int Add(int a, int b)
+{
+    return a + b;
+}
+```
+
+You want to check whether it returns the correct result.
+
+A unit test could be:
+
+```
+[Fact]
+public void Add_TwoNumbers_ReturnsTheirSum()
+{
+    // Arrange
+    var a = 10;
+    var b = 20;
+
+    // Act
+    var result = Add(a, b);
+
+    // Assert
+    result.Should().Be(30);
+}
+```
+
+This test checks only the `Add` method.
+
+It does not need:
+
+- A database.
+- An HTTP request.
+- Postman.
+- A running API server.
+
+That's why unit tests are usually fast.
+
+## **2. What is xUnit?**
+
+xUnit is a testing framework for .NET applications.
+
+It helps you:
+
+- Create test classes.
+- Write test methods.
+- Run tests.
+- Check whether tests pass or fail.
+
+For example:
+
+```
+public class QuoteTests
+{
+    [Fact]
+    public void Create_ValidInput_ReturnsQuote()
+    {
+        // Test logic
+    }
+}
+```
+
+Understand these two important terms:
+
+| Term       | Meaning                                                      |
+| ---------- | ------------------------------------------------------------ |
+| `[Fact]`   | Marks a test that runs with one fixed set of inputs.         |
+| `[Theory]` | Marks a test that runs multiple times with different inputs. |
+
+You will use both in this assignment.
+
+## **3. What is FluentAssertions?**
+
+FluentAssertions is a library that makes test expectations readable.
+
+Without FluentAssertions, you might write:
+
+```
+Assert.Equal(30, result);
+```
+
+With FluentAssertions:
+
+```
+result.Should().Be(30);
+```
+
+Both check the same thing.
+
+But FluentAssertions reads almost like normal English:
+
+> The result should be 30.
+
+Some useful methods:
+
+| Method         | What it checks     | Example                                   |
+| -------------- | ------------------ | ----------------------------------------- |
+| `.Be()`        | Exact equality     | `result.Should().Be(10)`                  |
+| `.NotBe()`     | Not equal          | `result.Should().NotBe(0)`                |
+| `.BeNull()`    | Is null            | `result.Should().BeNull()`                |
+| `.NotBeNull()` | Is not null        | `result.Should().NotBeNull()`             |
+| `.BeTrue()`    | Is true            | `isValid.Should().BeTrue()`               |
+| `.BeFalse()`   | Is false           | `isValid.Should().BeFalse()`              |
+| `.Contain()`   | Contains an item   | `names.Should().Contain("Sahil")`         |
+| `.HaveCount()` | Collection count   | `quotes.Should().HaveCount(3)`            |
+| `.Throw<T>()`  | Expected exception | `act.Should().Throw<ArgumentException>()` |
+
+Example: testing a collection:
+
+```
+[Fact]
+public void GetQuotes_WhenThreeQuotesExist_ReturnsThreeQuotes()
+{
+    // Arrange
+    var quotes = new List<string>
+    {
+        "Quote A",
+        "Quote B",
+        "Quote C"
+    };
+
+    // Act
+    var result = quotes;
+
+    // Assert
+    result.Should().HaveCount(3);
+}
+```
+
+This is a simple demonstration. In your actual project, you should test the production class or method rather than testing a manually created list.
+
+## **4. What is NSubstitute or Moq?**
+
+Your production classes sometimes depend on other classes or services.
+
+For example, imagine your `CollectionService` needs an `IClock` dependency to get the current time.
+
+```
+public class CollectionService
+{
+    private readonly IClock _clock;
+
+    public CollectionService(IClock clock)
+    {
+        _clock = clock;
+    }
+}
+```
+
+How can you test this service without depending on the real system clock?
+
+You can use a fake dependency.
+
+Two popular libraries are:
+
+- NSubstitute
+- Moq
+
+Your assignment allows either one. You do not need both.
+
+For example, using NSubstitute:
+
+```
+var clock = Substitute.For<IClock>();
+```
+
+This creates a substitute for `IClock`.
+
+You can configure it to return a fixed time:
+
+```
+var expectedTime = new DateTimeOffset(
+    2026, 12, 13, 10, 0, 0, TimeSpan.Zero);
+
+clock.UtcNow.Returns(expectedTime);
+```
+
+Then pass it to your service:
+
+```
+var service = new CollectionService(clock);
+```
+
+Now your test controls the clock.
+
+**Why is this useful?**
+
+Imagine you test a service that creates a collection item with the current timestamp.
+
+Without a fake clock, the result changes depending on when the test runs.
+
+With a fake clock, you control the time and can verify the exact expected timestamp.
+
+This is called a deterministic test: the same inputs produce the same expected result.
+
+This builds on the `IClock` dependency-injection exercise you completed earlier.
+
+## **5. What is SUT?**
+
+You may see this term in testing tutorials.
+
+**SUT = System Under Test.**
+
+It means the production class or method that you are currently testing.
+
+For example:
+
+```
+var clock = Substitute.For<IClock>();
+
+var service = new CollectionService(clock);
+```
+
+Here:
+
+- `CollectionService` = SUT.
+- `IClock` substitute = dependency.
+- The test checks the behaviour of `CollectionService`.
+
+Remember this term for interviews.
+
+## **6. One test class per production class**
+
+Your assignment says:
+
+> One test class per production class.
+
+Suppose your production project has:
+
+```
+QuotesApi/
+    Quote.cs
+    QuoteValidator.cs
+    RefreshTokenService.cs
+    CollectionService.cs
+```
+
+Your unit test project could look like:
+
+```
+Quotes.Tests.Unit/
+    QuoteTests.cs
+    QuoteValidatorTests.cs
+    RefreshTokenServiceTests.cs
+    CollectionServiceTests.cs
+```
+
+The idea is simple:
+
+- `Quote.cs` → `QuoteTests.cs`
+- `QuoteValidator.cs` → `QuoteValidatorTests.cs`
+- `RefreshTokenService.cs` → `RefreshTokenServiceTests.cs`
+- `CollectionService.cs` → `CollectionServiceTests.cs`
+
+This makes it easier to find the tests for a particular production class.
+
+You should test actual production classes, not create test classes just to reach an arbitrary number of tests.
+
+## **7. Understand the test naming convention**
+
+Your assignment gives this format:
+
+`Method_StateUnderTest_ExpectedBehavior`
+
+Let's break it down.
+
+Example:
+
+```
+Create_ValidInput_ReturnsQuote
+```
+
+| Part           | Meaning                |
+| -------------- | ---------------------- |
+| `Create`       | Method being tested    |
+| `ValidInput`   | Situation being tested |
+| `ReturnsQuote` | Expected result        |
+
+Another example:
+
+```
+Create_EmptyText_ThrowsArgumentException
+```
+
+Meaning:
+
+- Method: `Create`
+- Situation: Empty text
+- Expected behaviour: Throws an exception
+
+This naming convention helps developers understand what a test checks without reading its entire code.
+
+## **8. AAA pattern — Arrange, Act, Assert**
+
+This is one of the most important concepts in your assignment.
+
+Every test should follow three steps.
+
+A
+
+**Arrange**
+
+Prepare the inputs, objects and dependencies required for the test.
+
+Example: Create a valid quote title and instantiate the required objects.
+
+A
+
+**Act**
+
+Execute the method you want to test.
+
+Example: Call `Quote.Create()`.
+
+A
+
+**Assert**
+
+Verify that the result matches your expectation.
+
+Example: Check that the returned quote has the expected text.
+
+Here is a complete example:
+
+```
+[Fact]
+public void Create_ValidInput_ReturnsQuote()
+{
+    // Arrange
+    var text = "Keep learning every day";
+    var author = "Sahil";
+
+    // Act
+    var result = Quote.Create(text, author);
+
+    // Assert
+    result.Should().NotBeNull();
+    result.Text.Should().Be(text);
+    result.Author.Should().Be(author);
+}
+```
+
+This is an illustrative example. Your actual `Quote.Create()` parameters and properties may differ.
+
+**Why does your mentor want AAA?**
+
+Because each test becomes easy to understand:
+
+1. What did you prepare?
+2. What did you execute?
+3. What did you expect?
+
+## **9. What does&#x20;**`[Theory]`**&#x20;and&#x20;**`[InlineData]`**&#x20;mean?**
+
+Imagine a validator checks whether a quote's text is valid.
+
+You want to test three invalid inputs:
+
+- Empty string.
+- Null.
+- Whitespace.
+
+You could write three separate test methods.
+
+But xUnit offers `[Theory]` and `[InlineData]` to test multiple input values using one test method.
+
+Example:
+
+```
+[Theory]
+[InlineData("")]
+[InlineData(" ")]
+[InlineData("   ")]
+public void Validate_InvalidText_ReturnsFalse(string text)
+{
+    // Arrange
+    var validator = new QuoteValidator();
+
+    // Act
+    var result = validator.IsValid(text);
+
+    // Assert
+    result.Should().BeFalse();
+}
+```
+
+What happens?
+
+xUnit runs this same test three times:
+
+| Test run | Input   |
+| -------- | ------- |
+| 1        | `""`    |
+| 2        | `" "`   |
+| 3        | `"   "` |
+
+Each run is a separate test case.
+
+**Difference:**
+
+- `[Fact]`: One fixed test case.
+- `[Theory]`: Multiple test cases using different input data.
+
+Use `[Theory]` when the same behaviour needs to be checked against multiple inputs.
+
+## **10. What does "every branch" mean?**
+
+Your assignment says:
+
+> Write 20+ unit tests covering validators (every branch).
+
+A branch is a different path your code can take depending on a condition.
+
+Imagine a validator:
+
+```
+public bool IsValid(string text)
+{
+    if (string.IsNullOrWhiteSpace(text))
+        return false;
+
+    if (text.Length > 500)
+        return false;
+
+    return true;
+}
+```
+
+This method has three possible outcomes:
+
+1. Text is empty or whitespace → `false`.
+2. Text is longer than 500 characters → `false`.
+3. Text is valid → `true`.
+
+Your tests should cover all three.
+
+| Test           | Input          | Expected |
+| -------------- | -------------- | -------- |
+| EmptyText      | `""`           | false    |
+| WhitespaceText | `" "`          | false    |
+| TooLongText    | 501 characters | false    |
+| ValidText      | `"Learn C#"`   | true     |
+
+Why test every branch?
+
+Because testing only valid input does not tell you whether the validator correctly rejects invalid input.
+
+Also, **branch coverage** is not exactly the same as line coverage. Running a line of code does not necessarily mean you tested both outcomes of its `if` condition.
+
+## **11. What is a factory method? —&#x20;**`Quote.Create`
+
+A factory method is a method that creates an object.
+
+For example:
+
+```
+var quote = Quote.Create("Keep learning", "Sahil");
+```
+
+Instead of directly writing:
+
+```
+var quote = new Quote();
+```
+
+the factory controls how a valid `Quote` object is created.
+
+Why is that useful?
+
+Suppose your application has rules:
+
+- Quote text cannot be empty.
+- Author cannot be empty.
+- Quote text cannot exceed a maximum length.
+
+The factory can enforce these rules whenever a quote is created.
+
+Your assignment says:
+
+> Quote.Create factory (success + every failure mode).
+
+That means test both successful and unsuccessful creation.
+
+For example:
+
+| Test          | Input                  | Expected behaviour |
+| ------------- | ---------------------- | ------------------ |
+| Valid input   | Valid text and author  | Quote created      |
+| Empty text    | Empty text             | Failure            |
+| Empty author  | Empty author           | Failure            |
+| Text too long | Exceeds allowed length | Failure            |
+
+These are examples. You must check your actual `Quote.Create()` implementation to identify every failure mode. Don't invent validation rules that your production code doesn't have.
+
+**Important concept:** A unit test should verify that the factory protects the domain model's rules, not merely that it returns an object.
+
+## **12. Test refresh-token reuse detection**
+
+You already learned refresh-token rotation in Day 2.
+
+Let's connect it to unit testing.
+
+Suppose the refresh-token sequence is:
+
+```
+Login
+  |
+  v
+Token A
+  |
+  | Refresh
+  v
+Token B (Token A revoked)
+  |
+  | Someone tries Token A again
+  v
+Reuse detected
+  |
+  v
+Revoke token family
+```
+
+Your refresh-token service should detect that Token A has already been replaced.
+
+What should you test?
+
+| Test               | Situation                          | Expected behaviour           |
+| ------------------ | ---------------------------------- | ---------------------------- |
+| ValidRefresh       | Active refresh token               | New token issued             |
+| ExpiredRefresh     | Refresh token expired              | Rejected                     |
+| RevokedRefresh     | Refresh token revoked              | Rejected                     |
+| ReusedRefresh      | Old replaced token presented again | Reuse detected               |
+| ReuseRevokesFamily | Reuse detected                     | Related token family revoked |
+
+The most important test is the last one.
+
+It is not enough to detect reuse. Your implementation should also revoke the affected token family, according to your design.
+
+You should also consider a test for a token that does not exist in the database.
+
+**Why unit test this?**
+
+Refresh-token reuse detection is a security feature. A mistake could allow a stolen refresh token to be reused.
+
+Unit tests let you verify each scenario without making real HTTP requests.
+
+## **13. Test services using a fake clock**
+
+This requirement connects to your earlier `IClock` task.
+
+Imagine a service that creates a collection item and records when it was created.
+
+Your production code might look conceptually like this:
+
+```
+public class CollectionService
+{
+    private readonly IClock _clock;
+
+    public CollectionService(IClock clock)
+    {
+        _clock = clock;
+    }
+
+    public void AddItem(Collection collection, Quote quote)
+    {
+        collection.AddItem(quote, _clock.UtcNow);
+    }
+}
+```
+
+The important part is:
+
+```
+_clock.UtcNow
+```
+
+The service doesn't directly call `DateTime.UtcNow`. It gets the time through the injected clock.
+
+For testing, you can supply a fake clock:
+
+```
+public class FakeClock : IClock
+{
+    public DateTimeOffset UtcNow { get; set; }
+}
+```
+
+Then your test can use a fixed timestamp:
+
+```
+[Fact]
+public void AddItem_ValidQuote_UsesClockTimestamp()
+{
+    // Arrange
+    var expectedTime = new DateTimeOffset(
+        2026, 12, 13, 10, 0, 0, TimeSpan.Zero);
+
+    var clock = new FakeClock
+    {
+        UtcNow = expectedTime
+    };
+
+    var service = new CollectionService(clock);
+
+    // Create the required collection and quote here.
+
+    // Act
+    // Call service.AddItem(...).
+
+    // Assert
+    // Check that the created item has expectedTime.
+}
+```
+
+The final object creation and assertion depend on your actual `Collection` and `Quote` classes.
+
+Why use a fake clock instead of the real clock?
+
+Imagine you use the real clock:
+
+```
+DateTimeOffset.UtcNow
+```
+
+The time changes every moment. Your expected value might differ from the actual value.
+
+With a fake clock, you control the time.
+
+For example:
+
+```
+Expected time: 10:00:00
+Actual time:   10:00:00
+```
+
+This makes your test predictable.
+
+## **14. Why does the assignment say no SetUp methods?**
+
+xUnit supports a constructor in a test class to prepare common test data.
+
+But your mentor specifically says:
+
+> No SetUp methods that hide arrangement — be explicit per test.
+
+They want each test to show its own Arrange section.
+
+For example, avoid hiding important test inputs in a shared setup method:
+
+```
+public class QuoteTests
+{
+    private readonly Quote _quote;
+
+    public QuoteTests()
+    {
+        _quote = Quote.Create("Some quote", "Sahil");
+    }
+}
+```
+
+Why?
+
+When someone opens a test, they should be able to understand its inputs without searching elsewhere.
+
+Prefer:
+
+```
+[Fact]
+public void Create_ValidInput_ReturnsQuote()
+{
+    // Arrange
+    var text = "Some quote";
+    var author = "Sahil";
+
+    // Act
+    var result = Quote.Create(text, author);
+
+    // Assert
+    result.Should().NotBeNull();
+}
+```
+
+**Important:** The assignment isn't banning every constructor in C#. It is asking you not to hide test-specific arrangement in shared setup code.
+
+## **15. How should you plan the 20+ tests?**
+
+Your mentor doesn't want 20 random tests. They want tests covering important behaviours and edge cases.
+
+Here is an example test plan:
+
+| Area                          | Suggested test cases |
+| ----------------------------- | -------------------- |
+| Validators                    | 6                    |
+| `Quote.Create` factory        | 5                    |
+| Refresh-token reuse detection | 5                    |
+| `IClock`-using services       | 4                    |
+| **Total**                     | **20**               |
+
+These are suggested counts, not fixed requirements. The actual number depends on how many validation branches and failure modes your production classes contain.
+
+For example, your validator tests might include:
+
+- Null input.
+- Empty input.
+- Whitespace input.
+- Valid input.
+- Maximum allowed length.
+- Exceeding maximum length.
+
+Your factory tests might include:
+
+- Valid quote.
+- Empty text.
+- Missing author.
+- Text exceeding maximum length.
+- Any other failure explicitly implemented in your factory.
+
+Your refresh-token tests might include:
+
+- Active token.
+- Expired token.
+- Revoked token.
+- Reused token.
+- Entire token family revoked after reuse.
+
+Your clock-service tests might include:
+
+- Uses injected clock timestamp.
+- Uses a different timestamp when the fake clock changes.
+- Does not use the real system clock.
+- Passes the expected timestamp into the domain operation.
+
+The exact cases should follow your real production code.
+
+## **16. How to set up the test project**
+
+Your assignment asks for a project called `Quotes.Tests.Unit`.
+
+From your repository root, the general setup would be:
+
+```
+dotnet new xunit -n Quotes.Tests.Unit
+```
+
+Then add the required packages:
+
+```
+dotnet add .\Quotes.Tests.Unit package FluentAssertions
+dotnet add .\Quotes.Tests.Unit package NSubstitute
+```
+
+Add a reference to the production project:
+
+```
+dotnet add .\Quotes.Tests.Unit reference .\QuotesApi\QuotesApi.csproj
+```
+
+The paths above are examples. Your actual production project location may be different.
+
+You should also check the current FluentAssertions licensing and version terms before choosing a version for a professional or commercial project.
+
+After setup, the structure might look like:
+
+```
+QuotesApi/
+    Domain/
+        Quote.cs
+        QuoteValidator.cs
+    Services/
+        RefreshTokenService.cs
+        CollectionService.cs
+
+Quotes.Tests.Unit/
+    QuoteTests.cs
+    QuoteValidatorTests.cs
+    RefreshTokenServiceTests.cs
+    CollectionServiceTests.cs
+```
+
+To run the tests:
+
+```
+dotnet test
+```
+
+To see detailed test output:
+
+```
+dotnet test --verbosity normal
+```
+
+## **17. Unit tests vs integration tests**
+
+You have worked with both in your Thinkschool assignments.
+
+| Unit testing                                 | Integration testing                                 |
+| -------------------------------------------- | --------------------------------------------------- |
+| Tests an individual class or method          | Tests multiple components working together          |
+| Usually avoids real database and HTTP server | May use a test database and HTTP client             |
+| Uses fakes or substitutes for dependencies   | Tests actual application wiring                     |
+| Usually very fast                            | Usually slower                                      |
+| Example: `Quote.Create()`                    | Example: POST `/api/quotes` returns 401 without JWT |
+
+Think of it this way:
+
+- Unit test: Does my `Quote.Create()` method reject invalid input?
+- Integration test: Does my complete API reject a request with an expired JWT?
+
+Both are important. They find different kinds of problems.
+
+## **18. Common mistakes to avoid**
+
+1. Testing only valid inputs and ignoring invalid inputs.
+2. Testing a fake implementation instead of the real production class.
+3. Using the real system clock instead of a fake clock.
+4. Writing assertions that don't actually verify the expected behaviour.
+5. Hiding important test inputs in shared setup methods.
+6. Writing 20 tests that all check almost the same thing.
+7. Mocking every dependency, even when a simple real object would work.
+8. Forgetting to test boundary conditions, such as maximum allowed length and one character beyond it.
+9. Testing only that an exception occurs without checking that the correct exception is thrown.
+10. Confusing unit tests with integration tests.
+
+## **19. What did you learn? What could break?**
+
+**What I learned:**
+
+- xUnit is used to create and execute .NET tests.
+- FluentAssertions makes assertions readable.
+- NSubstitute creates substitute dependencies.
+- SUT means System Under Test.
+- AAA means Arrange, Act, Assert.
+- `[Fact]` tests one fixed scenario.
+- `[Theory]` and `[InlineData]` test multiple input scenarios.
+- Fake clocks make time-dependent tests predictable.
+- Every important validation branch and factory failure mode should be tested.
+
+**What could break?**
+
+- A missing validation branch could allow invalid data.
+- A broken factory could create invalid domain objects.
+- Incorrect refresh-token reuse detection could create a security vulnerability.
+- A service could ignore the injected clock and use the real system time.
+- Poor assertions could allow broken behaviour to pass tests.
+
+## **20. Check your understanding**
+
+**Unit testing quiz**
+
+0/5 answered
+
+**1. What does SUT mean?**
+
+System Under Test
+
+Software Unit Tool
+
+Service Using Tests
+
+
+
+**2. What does AAA stand for?**
+
+Add, Apply, Assert
+
+Arrange, Act, Assert
+
+Authenticate, Authorize, Allow
+
+
+
+**3. When should you use [Theory] with [InlineData]?**
+
+When testing multiple inputs using the same test logic
+
+Only when testing databases
+
+When creating production classes
+
+
+
+**4. Why use a fake clock?**
+
+To make tests run faster by skipping all assertions
+
+To control the timestamp and make tests predictable
+
+To connect to Azure
+
+
+
+**5. What should a Quote.Create test cover?**
+
+Only successful creation
+
+Only exceptions
+
+Successful creation and every implemented failure mode
+
+
+
+Check answers
+
+**My recommendation before implementation:** First inspect your existing `Quote`, validators, refresh-token service and `IClock`-using services. Make a list of their actual methods, conditions and failure cases. Then write tests against those methods.
+
+If you share your project folder structure or the relevant `.cs` files, I can help you build the 20+ tests step by step without rewriting code that already works.&#x20;

@@ -313,3 +313,436 @@ Server layer found a deadlock that 31 SQLite tests had missed.
 -   Every EF model change needs a migration, even with no table change.
 -   Testcontainers makes CI simple: the same tests, no database setup in the
     workflow.
+
+
+
+# **Day 3 — Real SQL Server in CI with Testcontainers**
+
+This task upgrades your integration tests from **SQLite to a real SQL Server database running inside Docker**.
+
+The main idea is simple:
+
+> Your application will use SQL Server in tests just like it uses SQL Server in production, instead of relying on a different database that may behave differently.
+
+Let's understand each part before writing code.
+
+## **1. Why do we need this task?**
+
+In the previous task, you used:
+
+- `WebApplicationFactory` to start your actual API in memory.
+- `HttpClient` to send requests to the API.
+- In-memory SQLite as the test database.
+- A fake clock to control time in tests.
+
+That is useful, but there is one limitation: **SQLite and SQL Server are different database systems.**
+
+Some SQL queries or database behaviours work differently.
+
+For example:
+
+| Area               | What can differ                                     |
+| ------------------ | --------------------------------------------------- |
+| Collation          | How uppercase/lowercase text comparisons work       |
+| Transactions       | How concurrent database operations are handled      |
+| DateTime precision | How accurately date/time values are stored          |
+| SQL syntax         | Some database-specific queries may not work on both |
+| Constraints        | Database-specific rules and behaviour can differ    |
+
+Imagine your application works perfectly with SQLite, but production uses SQL Server. A query could pass every integration test and still fail after deployment.
+
+This task helps catch those problems earlier.
+
+## **2. What is Testcontainers?**
+
+**Testcontainers is a library that starts real services in Docker containers for automated tests.**
+
+For this task:
+
+- Docker provides the environment to run containers.
+- Testcontainers starts a SQL Server container.
+- SQL Server runs inside that container.
+- Your test application connects to that SQL Server.
+- When tests finish, Testcontainers stops and removes the container.
+
+[Testcontainers에 대해 소개 | devkuma](https://images.openai.com/static-rsc-4/31gnqkUgiWP821Dv0HrWtKJlnxbBjg_zV3gzhLB1h5MwlXgRSQAEBGZPzqxVL2wgNxeD1GG16tz5yDgAv1Kds9Rp3UKrCY2sllN9aXaXmVGzUVMKFuI0KFwEYESxSevCxG48S7oZwBEFKOAQI6-d98nT87KSUKGADRHxe5Ou_Gk?purpose=inline)
+
+[devkuma.com](https://www.devkuma.com/docs/testcontainers/overview/?utm_source=chatgpt.com)
+
+Think of it this way:
+
+- Docker = a platform for running isolated environments.
+- Container = an isolated running environment.
+- SQL Server = the actual database running inside it.
+- Testcontainers = the .NET library that manages the container for your tests.
+
+## **3. What is&#x20;**`Testcontainers.MsSql`**?**
+
+This is a NuGet package for working with Microsoft SQL Server containers from .NET tests.
+
+You install it in your integration test project:
+
+```
+dotnet add package Testcontainers.MsSql
+```
+
+It gives you tools to configure and start a SQL Server container.
+
+A simplified example looks like this:
+
+```
+var sqlContainer = new MsSqlBuilder()
+    .Build();
+
+await sqlContainer.StartAsync();
+```
+
+Here:
+
+- `MsSqlBuilder()` creates the SQL Server container configuration.
+- `Build()` creates the container object.
+- `StartAsync()` starts the container.
+
+The container needs to be running before your tests can connect to it.
+
+## **4. What does SQL Server 2022 container mean?**
+
+SQL Server 2022 is the actual database engine version you are testing against.
+
+Instead of installing SQL Server manually on your Windows machine, Docker downloads and runs the SQL Server image.
+
+[Deploy SQL Server Container Clusters using Amazon EKS and Amazon FSx for Windows | Microsoft Workloads on AWS](https://images.openai.com/static-rsc-4/hUAKUTF_tX52YoC9_zNXPUMi-WQr5Z-9MDJDURyzQzxws-JlDplnUUExZEJTypP1mCg-Ycn18qk3IRy2PAgFhP_7yCR5x2mPRvCd0wL3VCGajVAVRkkQS-H_rkv0VWnOebT37LpBDMXQ9hQBuy8K69ItvnyRSNGbnG-rzteplr4?purpose=inline)
+
+[aws.amazon.com](https://aws.amazon.com/blogs/modernizing-with-aws/deploy-sql-server-container-clusters-using-amazon-eks-and-amazon-fsx-for-windows/?utm_source=chatgpt.com)
+
+Your test fixture will configure the container to use the required SQL Server image.
+
+This makes the test environment more consistent between your local computer and GitHub Actions.
+
+**Important:** SQL Server containers require Docker to be running, and the SQL Server image has its own resource and platform requirements.
+
+## **5. What is a test fixture?**
+
+A fixture is a shared setup and cleanup mechanism for tests.
+
+Without a fixture, you might start a new SQL Server container for every test. That would be very slow.
+
+Instead, the fixture does this:
+
+1. Start one SQL Server container before the test group runs.
+2. Make its connection string available to tests.
+3. Run the integration tests using that database.
+4. Stop and remove the container after the test group finishes.
+
+Example concept:
+
+```
+Test fixture starts
+       |
+       v
+Start SQL Server container
+       |
+       v
+Get connection string
+       |
+       v
+Run integration tests
+       |
+       v
+Dispose SQL Server container
+```
+
+A fixture is useful because starting a database container takes time.
+
+## **6. What is a connection string?**
+
+A connection string tells your application how to connect to a database.
+
+A simplified SQL Server connection string might look like:
+
+```
+Server=localhost,1433;
+Database=QuotesTest;
+User Id=sa;
+Password=YourStrongPassword;
+TrustServerCertificate=True;
+```
+
+But in this assignment, **you should not manually hardcode the connection string**.
+
+Testcontainers provides the connection string after starting the container.
+
+Conceptually:
+
+```
+var connectionString =
+    sqlContainer.GetConnectionString();
+```
+
+The application then uses that connection string to connect to the container's SQL Server.
+
+Why is this important?
+
+Because Docker can assign different ports and connection details depending on the environment.
+
+## **7. Modify WebApplicationFactory**
+
+Remember the previous task?
+
+You created a `WebApplicationFactory` to start your actual Quotes API during integration tests.
+
+Previously, you replaced the production database with SQLite.
+
+Now you will replace SQLite with SQL Server.
+
+The flow becomes:
+
+```
+WebApplicationFactory
+        |
+        v
+Configure test services
+        |
+        v
+Remove existing DbContext registration
+        |
+        v
+Register SQL Server DbContext
+        |
+        v
+Use Testcontainers connection string
+        |
+        v
+Run actual API endpoints
+        |
+        v
+SQL Server container
+```
+
+The important point is that **you are changing the database, not rebuilding the API**.
+
+Your API endpoints, services, repositories, middleware and authentication should remain real.
+
+## **8. What does applying migrations mean?**
+
+You have already worked with EF Core migrations in your Quotes API.
+
+A migration represents a database schema change.
+
+For example:
+
+- Create the `Quotes` table.
+- Add the `OwnerId` column.
+- Create the `RefreshTokens` table.
+
+When the SQL Server container starts, it initially has no Quotes API tables.
+
+You must apply your existing migrations to create the database schema.
+
+Conceptually:
+
+```
+await dbContext.Database.MigrateAsync();
+```
+
+This tells EF Core to apply any migrations that have not yet been applied.
+
+**Important difference:**
+
+- `EnsureCreated()` creates a database schema directly from the current model.
+- `MigrateAsync()` applies your migration history.
+
+For this task, use migrations because you want to verify that your actual database migrations work with SQL Server.
+
+## **9. What does "Each test seeds its own data" mean?**
+
+Seeding means inserting initial data needed by a test.
+
+For example:
+
+Suppose you are testing:
+
+`GET /api/quotes/10`
+
+The test needs quote ID 10 to exist.
+
+So it inserts that quote before making the request.
+
+```
+Test 1:
+Insert Quote A
+Request Quote A
+Verify response
+
+Test 2:
+Insert Quote B
+Request Quote B
+Verify response
+```
+
+Each test should prepare its own data rather than depending on another test.
+
+Why?
+
+Because tests can run in a different order or even in parallel.
+
+If Test 2 depends on Test 1 inserting a quote, Test 2 might fail when executed independently.
+
+**Remember:** Sharing one SQL Server container does not mean sharing test data carelessly. You still need isolation, such as separate databases or carefully isolated data and cleanup for each test.
+
+## **10. How does this work in your local machine and GitHub Actions?**
+
+**Local development**
+
+**Your Windows machine**
+
+Docker Desktop running
+
+SQL Server container
+
+Integration tests
+
+**GitHub Actions**
+
+GitHub Actions runner
+
+Docker engine
+
+SQL Server container
+
+Integration tests run automatically
+
+Locally, you need Docker Desktop running before executing the tests.
+
+In GitHub Actions, the runner environment provides Docker support. Your workflow still needs to install dependencies and run the tests correctly.
+
+The first run can take several minutes because Docker may need to download the SQL Server image. Later runs can be faster if the image is cached.
+
+## **11. Important terms for interviews**
+
+| Term              | Simple meaning                                     |
+| ----------------- | -------------------------------------------------- |
+| Testcontainers    | Library that manages Docker containers for tests   |
+| Docker image      | Template used to create a container                |
+| Docker container  | Running isolated environment                       |
+| SQL Server        | Microsoft's relational database                    |
+| Fixture           | Shared test setup and cleanup                      |
+| Connection string | Database connection details                        |
+| Migration         | Versioned database schema change                   |
+| Seeding           | Preparing initial test data                        |
+| Integration test  | Test that checks multiple real components together |
+| CI                | Automated build and test process                   |
+
+## **12. Common mistakes to avoid**
+
+1. **Docker is not running:** Testcontainers cannot start SQL Server.
+2. **Wrong database provider:** Your test application might still be using SQLite.
+3. **Migrations are not applied:** Queries fail because tables do not exist.
+4. **Container starts after tests:** Tests cannot connect to the database.
+5. **Connection string is hardcoded:** Tests become environment-dependent.
+6. **Tests share mutable data:** Tests can interfere with each other.
+7. **Container is not disposed:** Docker resources may remain running.
+8. **Insufficient Docker resources:** SQL Server may fail to start or become unhealthy.
+
+## **13. What did you learn? What would break?**
+
+**What I learned:**
+
+- SQLite and SQL Server can behave differently.
+- Testcontainers allows integration tests to use a real SQL Server database.
+- Docker can run SQL Server without manually installing it.
+- A fixture manages container startup and cleanup.
+- EF Core migrations create the database schema.
+- Each test should prepare its own data.
+- GitHub Actions can run these tests before deployment.
+
+**What could break?**
+
+- Docker is unavailable.
+- SQL Server container fails to start.
+- Connection string is incorrect.
+- Database migrations fail.
+- Tests interfere with each other's data.
+- SQL Server-specific behaviour causes a query to fail.
+
+## **14. Interview questions**
+
+**Q1. Why use Testcontainers instead of SQLite?**
+
+Because SQLite may not behave exactly like SQL Server. Testcontainers lets us test against the actual database engine used in production.
+
+**Q2. What is the purpose of a fixture?**
+
+It manages shared setup and cleanup, such as starting SQL Server once before a test group and stopping it afterward.
+
+**Q3. What is database seeding?**
+
+Inserting the initial data required for a test.
+
+**Q4. Why use&#x20;**`MigrateAsync()`**&#x20;instead of&#x20;**`EnsureCreated()`**?**
+
+Because `MigrateAsync()` applies the actual EF Core migration history and helps verify that migrations work.
+
+**Q5. Does Testcontainers replace Docker?**
+
+No. Testcontainers uses Docker to manage containers. Docker is still required.
+
+## **15. Quick knowledge check**
+
+**5 questions**
+
+0/5 answered
+
+**1. Why are we replacing SQLite with SQL Server?**
+
+SQL Server is always faster
+
+To catch database-specific behaviour and bugs
+
+SQLite cannot store data
+
+
+
+**2. What does Testcontainers do?**
+
+Manages Docker containers for tests
+
+Writes SQL queries automatically
+
+Replaces EF Core
+
+
+
+**3. What is the purpose of a fixture?**
+
+Create API endpoints
+
+Manage shared setup and cleanup
+
+Generate JWT tokens
+
+
+
+**4. Why use MigrateAsync()?**
+
+To insert test users
+
+To apply EF Core migrations
+
+To start Docker
+
+
+
+**5. Why should each test seed its own data?**
+
+To avoid depending on another test's data
+
+To make SQL Server faster
+
+To avoid using HttpClient
+
+
+
+Check answers
+
+**Recommended next step:** Before changing your existing integration tests, check whether Docker Desktop is installed and running. Then we can modify your existing `WebApplicationFactory` and test fixture step by step, without rebuilding the project.
