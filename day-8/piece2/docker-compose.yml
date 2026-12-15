@@ -1,0 +1,18 @@
+# SQL Server for Day 8 Task 2 (covering indexes).
+# Start:  docker compose -p day8-piece2 -f day-8\piece2\docker-compose.yml up -d
+# Stop:   docker compose -p day8-piece2 -f day-8\piece2\docker-compose.yml down
+# Only one container can use port 1433, so stop day8-piece1 first.
+services:
+  # The password is for this local container only. Never reuse it anywhere real.
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "Local_Dev_Only_Pa55"
+    ports:
+      - "1433:1433"
+    volumes:
+      - indexlab2-sqlserver-data:/var/opt/mssql
+
+volumes:
+  indexlab2-sqlserver-data:
