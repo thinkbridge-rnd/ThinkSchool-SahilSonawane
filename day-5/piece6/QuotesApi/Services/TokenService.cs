@@ -56,10 +56,20 @@ public sealed class TokenService : ITokenService, IDisposable
             new SymmetricSecurityKey(jwt.GetSigningKeyBytes()),
             SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        // var claims = new[]
+        // {
+        //     new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+        //     new Claim(ClaimTypes.Email, user.Email)
+        // };
+
+                var claims = new[]
         {
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new Claim(ClaimTypes.Email, user.Email)
+            new Claim(ClaimTypes.Email, user.Email),
+            // Every signed-in user may create quotes. Deleting stays owner-only
+            // (QuoteOwnerAuthorizationHandler). Without this claim, the
+            // can-edit-quotes policy refused every login token with 403.
+            new Claim("scope", "quotes.write")
         };
 
         var token = new JwtSecurityToken(

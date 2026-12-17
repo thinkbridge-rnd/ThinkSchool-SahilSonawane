@@ -68,6 +68,29 @@ public sealed class AuthEndpointsTests(SqlServerContainerFixture sqlServer)
         response.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
+    
+    [Fact]
+    public async Task Login_ThenCreateQuote_ReturnsOk()
+    {
+        // Arrange: a real login through /api/auth/login, no hand-made token.
+        // Before the fix, this token had no quotes.write and got 403, the same
+        // as on the deployed API. TestAuth-based tests could not see that.
+        await using var factory = new QuotesApiFactory(sqlServer.CreateDatabaseConnectionString());
+        var client = factory.CreateClient();
+        await TestData.SeedUserAsync(factory, "alice@example.com", "Correct-Horse-1");
+        var login = await client.PostAsJsonAsync("/api/auth/login",
+            new { email = "alice@example.com", password = "Correct-Horse-1" });
+        var tokens = await login.Content.ReadFromJsonAsync<TokensDto>();
+        client.DefaultRequestHeaders.Authorization = TestAuth.Bearer(tokens!.AccessToken);
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/quotes",
+            new { author = "Seneca", text = "Luck is what happens when preparation meets opportunity." });
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     // ---------- POST /api/auth/refresh ----------
 
     [Fact]
