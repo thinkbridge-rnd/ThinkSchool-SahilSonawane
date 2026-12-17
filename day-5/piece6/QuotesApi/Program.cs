@@ -69,8 +69,20 @@ try
 
     builder.Services.AddAuthorization(options =>
     {
+        // options.AddPolicy("can-edit-quotes", policy =>
+        //     policy.RequireClaim("scope", "quotes.write"));
+
+                // Login tokens carry "scope": "quotes.write". Entra tokens carry the
+        // scopes in "scp", which .NET renames to the long URI below, and the
+        // value can hold several scopes: "access_as_user quotes.write".
+        // RequireClaim("scope", "quotes.write") matched neither Entra form.
         options.AddPolicy("can-edit-quotes", policy =>
-            policy.RequireClaim("scope", "quotes.write"));
+            policy.RequireAssertion(context => context.User.Claims
+                .Where(claim => claim.Type is "scope"
+                    or "scp"
+                    or "http://schemas.microsoft.com/identity/claims/scope")
+                .SelectMany(claim => claim.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .Contains("quotes.write")));
     });
 
     builder.Services.AddScoped<IAuthorizationHandler, QuoteOwnerAuthorizationHandler>();

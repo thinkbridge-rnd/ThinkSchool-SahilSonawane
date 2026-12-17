@@ -5,10 +5,14 @@
 #   powershell -ExecutionPolicy Bypass -File day-5\piece6\smoke-test\smoke-test.ps1
 #
 # Notes:
-# - Production has no users (the user seeder runs only in Development), so
-#   login and token-protected writes can only be checked on their rejection
-#   paths (401). That gap is part of the findings, not a script bug.
-# - Step 8 creates one real collection in the Azure SQL database.
+# - Steps 20-36 need -SeedPassword (the seeded smoke-test user). Since the
+#   17 Dec fix, a login token carries quotes.write, so they run the full happy
+#   path: create a quote, add it to a collection, read it back, remove it,
+#   delete the quote.
+# - Steps E1-E2 need -EntraToken: a real Entra access token with quotes.write
+#   (az account get-access-token --scope api://<client-id>/quotes.write).
+# - Steps 9 and 24 create real collections in the Azure SQL database (there is
+#   no delete-collection endpoint). Quotes created here are deleted again.
 # - Plain ASCII on purpose: Windows PowerShell 5.1 misreads UTF-8 without BOM.
 
 param(
@@ -21,7 +25,9 @@ param(
     # Password of the smoke-test user test@example.com (seeded in Azure from
     # the SEED_USER_PASSWORD secret). Empty: the logged-in steps are skipped.
     #   -SeedPassword (azd env get-value SEED_USER_PASSWORD)
-    [string]$SeedPassword = ""
+    [string]$SeedPassword = "",
+    # A real Entra access token with the quotes.write scope. Empty: E1-E2 skipped.
+    [string]$EntraToken = ""
 )
 
 $log = New-Object System.Collections.Generic.List[string]
@@ -45,7 +51,10 @@ function Invoke-Check {
         [string]$Path,
         [int]$Expected,
         [string]$Body = $null,
-        [string]$BearerToken = $null
+        [string]$BearerToken = $null,
+        # Optional: the response body must also contain this text. A status
+        # code alone can pass for the wrong reason (the refreshToken lesson).
+        [string]$BodyContains = $null
     )
 
     $request = New-Object System.Net.Http.HttpRequestMessage(
@@ -75,6 +84,7 @@ function Invoke-Check {
     $stopwatch.Stop()
 
     $ok = ($status -eq $Expected)
+    if ($ok -and $BodyContains -and -not $text.Contains($BodyContains)) { $ok = $false }
     # Tokens never go to the screen or the log file.
     $short = ($text -replace "\s+", " ") -replace '"(access_token|refresh_token)":"[^"]*"', '"$1":"<redacted>"'
     if ($short.Length -gt 70) { $short = $short.Substring(0, 70) + "..." }
@@ -94,7 +104,10 @@ function Invoke-Check {
     Write-Line ("{0,-4} {1,-4} {2,-5} {3,6} ms  {4} {5}" -f $Step,
         $(if ($ok) { "PASS" } else { "FAIL" }), $status,
         $stopwatch.ElapsedMilliseconds, $Method, $Path) $color
-    if (-not $ok) { Write-Line "          expected $Expected, body: $short" "Red" }
+    if (-not $ok) {
+        $want = $(if ($BodyContains) { "$Expected with body containing $BodyContains" } else { "$Expected" })
+        Write-Line "          expected $want, body: $short" "Red"
+    }
 
     return $text
 }
@@ -162,36 +175,76 @@ if ($SeedPassword) {
     $refresh1 = Get-Field $login "refresh_token"
 
     if ($access -and $refresh1) {
-        # A login token has no "scope: quotes.write" claim, and creating a
-        # quote requires it: 403 here means the token WAS accepted (else 401)
-        # but the policy refused it.
-        Invoke-Check "22" POST "/api/quotes" 403 -Body '{"author":"Smoke","text":"Smoke test quote"}' -BearerToken $access | Out-Null
+        # Happy path. Before the 17 Dec fix, step 22 returned 403: login
+        # tokens had no quotes.write, so no real user could create a quote.
+        $quoteText = "Smoke test quote {0:yyyyMMdd-HHmmss}" -f (Get-Date)
+        $createdQuote = Invoke-Check "22" POST "/api/quotes" 200 -Body ('{"author":"Smoke","text":"' + $quoteText + '"}') -BearerToken $access -BodyContains $quoteText
+        $quoteId = Get-Field $createdQuote "id"
+
+        if ($quoteId) {
+            Invoke-Check "23" GET "/api/quotes/$quoteId" 200 -BodyContains $quoteText | Out-Null
+
+            $collection2 = Invoke-Check "24" POST "/api/collections" 201 -Body ('{"name":"Happy path ' + $quoteId + '","ownerId":1}')
+            $collection2Id = Get-Field $collection2 "id"
+
+            if ($collection2Id) {
+                Invoke-Check "25" POST "/api/collections/$collection2Id/items" 200 -Body ('{"quoteId":' + $quoteId + '}') -BodyContains ('"quoteId":' + $quoteId) | Out-Null
+                Invoke-Check "26" GET "/api/collections/$collection2Id/quotes" 200 -BodyContains $quoteText | Out-Null
+                Invoke-Check "27" DELETE "/api/collections/$collection2Id/items/$quoteId" 204 | Out-Null
+            }
+            else {
+                Write-Line "25-27 SKIPPED: step 24 did not return a collection id" "Yellow"
+            }
+
+            # The owner deletes the quote; afterwards it is really gone.
+            Invoke-Check "28" DELETE "/api/quotes/$quoteId" 204 -BearerToken $access | Out-Null
+            Invoke-Check "29" GET "/api/quotes/$quoteId" 404 | Out-Null
+        }
+        else {
+            Write-Line "23-29 SKIPPED: step 22 did not return a quote id" "Yellow"
+        }
 
         # Token accepted and the handler ran: 404 for an unknown quote, not 401.
-        Invoke-Check "23" DELETE "/api/quotes/999999" 404 -BearerToken $access | Out-Null
+        Invoke-Check "30" DELETE "/api/quotes/999999" 404 -BearerToken $access | Out-Null
 
         # Refresh-token rotation and reuse detection.
-        $rotated = Invoke-Check "24" POST "/api/auth/refresh" 200 -Body ('{"refresh_token":"' + $refresh1 + '"}')
+        $rotated = Invoke-Check "31" POST "/api/auth/refresh" 200 -Body ('{"refresh_token":"' + $refresh1 + '"}')
         $refresh2 = Get-Field $rotated "refresh_token"
-        Invoke-Check "25" POST "/api/auth/refresh" 401 -Body ('{"refresh_token":"' + $refresh1 + '"}') | Out-Null
+        Invoke-Check "32" POST "/api/auth/refresh" 401 -Body ('{"refresh_token":"' + $refresh1 + '"}') | Out-Null
         if ($refresh2) {
             # Reuse of the old token revoked the whole family, the new one too.
-            Invoke-Check "26" POST "/api/auth/refresh" 401 -Body ('{"refresh_token":"' + $refresh2 + '"}') | Out-Null
+            Invoke-Check "33" POST "/api/auth/refresh" 401 -Body ('{"refresh_token":"' + $refresh2 + '"}') | Out-Null
         }
 
         # Logout revokes the refresh token.
-        $refresh3 = Get-Field (Invoke-Check "27" POST "/api/auth/login" 200 -Body (New-LoginBody $SeedPassword)) "refresh_token"
+        $refresh3 = Get-Field (Invoke-Check "34" POST "/api/auth/login" 200 -Body (New-LoginBody $SeedPassword)) "refresh_token"
         if ($refresh3) {
-            Invoke-Check "28" POST "/api/auth/logout" 204 -Body ('{"refresh_token":"' + $refresh3 + '"}') | Out-Null
-            Invoke-Check "29" POST "/api/auth/refresh" 401 -Body ('{"refresh_token":"' + $refresh3 + '"}') | Out-Null
+            Invoke-Check "35" POST "/api/auth/logout" 204 -Body ('{"refresh_token":"' + $refresh3 + '"}') | Out-Null
+            Invoke-Check "36" POST "/api/auth/refresh" 401 -Body ('{"refresh_token":"' + $refresh3 + '"}') | Out-Null
         }
     }
     else {
-        Write-Line "22-29 SKIPPED: login (step 21) returned no tokens" "Yellow"
+        Write-Line "22-36 SKIPPED: login (step 21) returned no tokens" "Yellow"
     }
 }
 else {
-    Write-Line "20-29 SKIPPED: no -SeedPassword given" "Yellow"
+    Write-Line "20-36 SKIPPED: no -SeedPassword given" "Yellow"
+}
+
+# Real Entra ID token. Before the 17 Dec fix the policy looked only for a
+# "scope" claim; Entra sends "scp" (a space-separated list), so even a valid
+# Entra token with quotes.write got 403.
+if ($EntraToken) {
+    $entraText = "Entra smoke test quote {0:yyyyMMdd-HHmmss}" -f (Get-Date)
+    $entraQuote = Invoke-Check "E1" POST "/api/quotes" 200 -Body ('{"author":"Entra","text":"' + $entraText + '"}') -BearerToken $EntraToken -BodyContains $entraText
+    $entraQuoteId = Get-Field $entraQuote "id"
+    if ($entraQuoteId) {
+        # The Entra user owns the quote, so the owner check lets it delete it.
+        Invoke-Check "E2" DELETE "/api/quotes/$entraQuoteId" 204 -BearerToken $EntraToken | Out-Null
+    }
+}
+else {
+    Write-Line "E1-E2 SKIPPED: no -EntraToken given" "Yellow"
 }
 
 $client.Dispose()
