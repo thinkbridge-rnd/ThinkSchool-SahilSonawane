@@ -1,0 +1,129 @@
+Smoke test of https://quotes-api.wittysky-c3ed2bf4.centralindia.azurecontainerapps.io
+Started 2026-12-17 18:39:01 +05:30
+
+0    PASS 200      388 ms  GET /health/live
+1    PASS 200       37 ms  GET /health
+2    PASS 200       23 ms  GET /health/live
+3    PASS 200      235 ms  GET /api/quotes?page=1&size=10
+4    PASS 400       58 ms  GET /api/quotes?page=0&size=10
+5    PASS 404       41 ms  GET /api/quotes/999999
+6    PASS 401       28 ms  POST /api/quotes
+7    PASS 401       97 ms  POST /api/quotes
+8    PASS 401       50 ms  DELETE /api/quotes/1
+9    PASS 201      367 ms  POST /api/collections
+10   PASS 200      208 ms  GET /api/collections/6
+11   PASS 200       53 ms  GET /api/collections/6/quotes
+12   PASS 404       49 ms  POST /api/collections/6/items
+13   PASS 404       27 ms  DELETE /api/collections/6/items/999999
+14   PASS 400       58 ms  POST /api/collections
+15   PASS 404       17 ms  GET /api/collections/999999
+16   PASS 401       70 ms  POST /api/auth/login
+17   PASS 401       84 ms  POST /api/auth/refresh
+18   PASS 204       39 ms  POST /api/auth/logout
+19   PASS 404       13 ms  GET /
+20   PASS 401     1241 ms  POST /api/auth/login
+21   PASS 200     1489 ms  POST /api/auth/login
+22   PASS 200      135 ms  POST /api/quotes
+23   PASS 200       51 ms  GET /api/quotes/1
+24   PASS 201       74 ms  POST /api/collections
+25   PASS 200      103 ms  POST /api/collections/7/items
+26   PASS 200       86 ms  GET /api/collections/7/quotes
+27   PASS 204       53 ms  DELETE /api/collections/7/items/1
+28   PASS 204       55 ms  DELETE /api/quotes/1
+29   PASS 404       31 ms  GET /api/quotes/1
+30   PASS 404       47 ms  DELETE /api/quotes/999999
+31   PASS 200      111 ms  POST /api/auth/refresh
+32   PASS 401       85 ms  POST /api/auth/refresh
+33   PASS 401       84 ms  POST /api/auth/refresh
+34   PASS 200     1684 ms  POST /api/auth/login
+35   PASS 204      100 ms  POST /api/auth/logout
+36   PASS 401       47 ms  POST /api/auth/refresh
+E1   PASS 200      436 ms  POST /api/quotes
+E2   PASS 204       54 ms  DELETE /api/quotes/2
+
+Summary: 39 passed, 0 failed, 39 checks
+Created collection id: 6 (test data left in the database)
+
+
+Step Result Expected Actual   Ms Request                                TraceId                         
+---- ------ -------- ------   -- -------                                -------                         
+0    PASS        200    200  388 GET /health/live                       969427d2676a3de881a8a71ec8789ebd
+1    PASS        200    200   37 GET /health                            ece125f6ae3166e47ae3ce0054da42a7
+2    PASS        200    200   23 GET /health/live                       1efeacb08ae97b74256a43328b8fad76
+3    PASS        200    200  235 GET /api/quotes?page=1&size=10         4adf7df056602a994c22bf01f3797f8a
+4    PASS        400    400   58 GET /api/quotes?page=0&size=10         98901cbb568318d20881a7b91b248304
+5    PASS        404    404   41 GET /api/quotes/999999                 b5b8fe04584f0e4f3c002c0a37bb774a
+6    PASS        401    401   28 POST /api/quotes                       aa8535866789708ff143a1868589073e
+7    PASS        401    401   97 POST /api/quotes                       df25d5ac8e5e9f2f3393977f4d2a7c28
+8    PASS        401    401   50 DELETE /api/quotes/1                   4e61da29ba3b922db9744bf55868772e
+9    PASS        201    201  367 POST /api/collections                  27ddc2ed33622c51a870fafd4ae71102
+10   PASS        200    200  208 GET /api/collections/6                 ecf7e99306e79b480e7081b29c63709e
+11   PASS        200    200   53 GET /api/collections/6/quotes          9d9879be823fa7401dbc1d6a550db272
+12   PASS        404    404   49 POST /api/collections/6/items          5fb1f830dc465c3bfa39696afd0d0023
+13   PASS        404    404   27 DELETE /api/collections/6/items/999999 704b44d78330e7a6ae42b2d25c79851c
+14   PASS        400    400   58 POST /api/collections                  4a539914dca1e5d4059a2366e558b625
+15   PASS        404    404   17 GET /api/collections/999999            1da887754313e588a3f6607782a79766
+16   PASS        401    401   70 POST /api/auth/login                   a35161797017f8e752be2464d6fa842b
+17   PASS        401    401   84 POST /api/auth/refresh                 3ffec73d7169d4ae2e95f7308de7fa35
+18   PASS        204    204   39 POST /api/auth/logout                  1abf8b617c8ab3515b065cbfe55d8c38
+19   PASS        404    404   13 GET /                                  57f0bceef2d59efc09dea9411725ffb2
+20   PASS        401    401 1241 POST /api/auth/login                   b2e4cf0c8c431e7cacca966631400bce
+21   PASS        200    200 1489 POST /api/auth/login                   0a412204ff559198078cab014388aa2c
+22   PASS        200    200  135 POST /api/quotes                       06f9c7b3ad9d367fbe4b24a23c396ad2
+23   PASS        200    200   51 GET /api/quotes/1                      752c423501f026cf8c4ad5b393e95ebd
+24   PASS        201    201   74 POST /api/collections                  16843d9426df54f81cba2a05a07d3162
+25   PASS        200    200  103 POST /api/collections/7/items          6adfeba6fe2b389f6b35384af6bf1976
+26   PASS        200    200   86 GET /api/collections/7/quotes          6b4c45bf2e6979c4e7c1aececc1f6c84
+27   PASS        204    204   53 DELETE /api/collections/7/items/1      2b3e56d600f083bfd10ea80d807a13ef
+28   PASS        204    204   55 DELETE /api/quotes/1                   bf7d33bfe915bc3d40bed467fcd9c862
+29   PASS        404    404   31 GET /api/quotes/1                      2686e6d236f9304d0ef8a918de04975d
+30   PASS        404    404   47 DELETE /api/quotes/999999              f8d7eae50a11316625d4544476f75439
+31   PASS        200    200  111 POST /api/auth/refresh                 43beddfc55c95d4c061013336756ad84
+32   PASS        401    401   85 POST /api/auth/refresh                 6aa9ea0a5b9206d43ff31230b0bab36b
+33   PASS        401    401   84 POST /api/auth/refresh                 0601109044ee544c35d211f4251687a4
+34   PASS        200    200 1684 POST /api/auth/login                   b91336b7e2e8dd038c6fbfaddc8bda51
+35   PASS        204    204  100 POST /api/auth/logout                  64508dfabc9eead7fee9c5e97cfa4b16
+36   PASS        401    401   47 POST /api/auth/refresh                 e57d4625b9b0ef00ad4d91071f34fbd5
+E1   PASS        200    200  436 POST /api/quotes                       5d7f9b0ddfd52ba9479f6546768a87b8
+E2   PASS        204    204   54 DELETE /api/quotes/2                   86cd9a86fdfb2fb5438aca0de64399f7
+
+Response bodies (first 70 characters):
+0    200   Healthy
+1    200   Healthy
+2    200   Healthy
+3    200   []
+4    400   {"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"...
+5    404   
+6    401   
+7    401   
+8    401   
+9    201   {"id":6,"name":"Smoke test 20261217-183902","ownerId":1,"items":[]}
+10   200   {"id":6,"name":"Smoke test 20261217-183902","ownerId":1,"items":[]}
+11   200   []
+12   404   "Quote not found."
+13   404   {"error":"Quote not found in this collection."}
+14   400   {"error":"Collection name must be between 3 and 80 characters."}
+15   404   "Collection not found."
+16   401   
+17   401   
+18   204   
+19   404   
+20   401   
+21   200   {"access_token":"<redacted>","refresh_token":"<redacted>","expires_in"...
+22   200   {"id":1,"author":"Smoke","text":"Smoke test quote 20261217-183906","ow...
+23   200   {"id":1,"author":"Smoke","text":"Smoke test quote 20261217-183906","ow...
+24   201   {"id":7,"name":"Happy path 1","ownerId":1,"items":[]}
+25   200   {"id":7,"name":"Happy path 1","ownerId":1,"items":[{"quoteId":1,"added...
+26   200   [{"id":1,"author":"Smoke","text":"Smoke test quote 20261217-183906","o...
+27   204   
+28   204   
+29   404   
+30   404   
+31   200   {"access_token":"<redacted>","refresh_token":"<redacted>","expires_in"...
+32   401   
+33   401   
+34   200   {"access_token":"<redacted>","refresh_token":"<redacted>","expires_in"...
+35   204   
+36   401   
+E1   200   {"id":2,"author":"Entra","text":"Entra smoke test quote 20261217-18390...
+E2   204   
