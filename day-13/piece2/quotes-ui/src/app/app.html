@@ -1,0 +1,11 @@
+<header class="masthead">
+  <h1>Quotes</h1>
+  <p>Browse the collection and pick a quote to read it in full.</p>
+</header>
+
+<main class="layout">
+  <app-quote-list [(selectedId)]="selectedId" />
+  <aside class="detail">
+    <app-quote-detail [quoteId]="selectedId()" />
+  </aside>
+</main>
