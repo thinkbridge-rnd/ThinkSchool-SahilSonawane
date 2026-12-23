@@ -1,0 +1,29 @@
+<header class="masthead">
+  <div>
+    <h1>Quotes</h1>
+    <p>Browse the collection, pick a quote to read it in full, or add your own.</p>
+  </div>
+  @if (auth.isLoggedIn()) {
+    <button type="button" class="logout" (click)="logout()">Log out</button>
+  }
+</header>
+
+@if (auth.isLoggedIn()) {
+  <main class="layout">
+    <section class="add forms" aria-label="Add a quote">
+      <app-quote-form (created)="onCreated($event)" (sessionExpired)="onSessionExpired()" />
+      <app-quote-form-signal (created)="onCreated($event)" (sessionExpired)="onSessionExpired()" />
+    </section>
+    <app-quote-list [(selectedId)]="selectedId" />
+    <aside class="detail">
+      <app-quote-detail [quoteId]="selectedId()" />
+    </aside>
+  </main>
+} @else {
+  <main class="login">
+    @if (sessionNotice(); as notice) {
+      <p class="notice" role="status">{{ notice }}</p>
+    }
+    <app-login-form (loggedIn)="sessionNotice.set(null)" />
+  </main>
+}
