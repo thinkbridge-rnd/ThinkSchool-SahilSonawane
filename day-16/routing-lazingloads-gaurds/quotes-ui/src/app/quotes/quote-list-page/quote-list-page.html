@@ -1,0 +1,8 @@
+<main class="page">
+  <section class="add" aria-label="Add a quote">
+    <app-quote-form (created)="onCreated($event)" (sessionExpired)="onSessionExpired()" />  </section>
+
+  <section class="list" aria-label="All quotes">
+    <app-quote-list [page]="pageNumber()" (pageChange)="onPageChange($event)" />
+  </section>
+</main>

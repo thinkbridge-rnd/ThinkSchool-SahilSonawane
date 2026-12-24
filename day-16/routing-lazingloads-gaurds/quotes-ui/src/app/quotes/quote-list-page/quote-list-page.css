@@ -1,0 +1,23 @@
+/* Narrow screens: form on top, list below.
+   Wide screens: form on the left (stays in view while scrolling), list on the right. */
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 1.25rem 3rem;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.75rem;
+}
+
+@media (min-width: 860px) {
+  .page {
+    grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+    align-items: start;
+    gap: 2rem;
+  }
+
+  .add {
+    position: sticky;
+    top: 1.5rem;
+  }
+}

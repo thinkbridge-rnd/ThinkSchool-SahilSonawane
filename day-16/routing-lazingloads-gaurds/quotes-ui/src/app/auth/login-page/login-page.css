@@ -1,0 +1,14 @@
+.login {
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 0 1.25rem 3rem;
+}
+
+.notice {
+  margin: 0 0 1rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: 10px;
+  background: #fff4e5;
+  color: #7a4100;
+  font-weight: 600;
+}
