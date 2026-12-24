@@ -1,0 +1,6 @@
+<main class="login">
+  @if (expired()) {
+    <p class="notice" role="status">Your session expired. Please log in again.</p>
+  }
+  <app-login-form (loggedIn)="onLoggedIn()" />
+</main>

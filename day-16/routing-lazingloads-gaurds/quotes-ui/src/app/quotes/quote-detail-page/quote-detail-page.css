@@ -1,0 +1,31 @@
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 1.25rem 3rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.back {
+  justify-self: start;
+  font-weight: 600;
+  color: #4f46e5;
+  text-decoration: none;
+}
+
+.back:hover { text-decoration: underline; }
+
+.back:focus-visible { outline: 3px solid rgba(79, 70, 229, 0.4); outline-offset: 2px; border-radius: 4px; }
+
+.invalid {
+  background: #fff;
+  border: 1px solid #e3e6f0;
+  border-radius: 16px;
+  padding: 2rem;
+  text-align: center;
+  color: #5b6178;
+}
+
+.invalid h2 { margin: 0 0 0.35rem; color: #c62828; font-size: 1.15rem; }
+
+.invalid p { margin: 0; }
