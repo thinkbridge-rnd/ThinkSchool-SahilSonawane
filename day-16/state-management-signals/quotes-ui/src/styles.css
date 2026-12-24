@@ -1,0 +1,11 @@
+/* You can add global styles to this file, and also import other style files */
+
+/* View Transitions (withViewTransitions in app.config.ts): no animation for
+   people who ask the OS for reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

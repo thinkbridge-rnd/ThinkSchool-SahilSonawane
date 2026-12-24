@@ -1,0 +1,11 @@
+<header class="masthead">
+  <div>
+    <h1>Quotes</h1>
+    <p>Browse the collection, pick a quote to read it in full, or add your own.</p>
+  </div>
+  @if (auth.isLoggedIn()) {
+    <button type="button" class="logout" (click)="logout()">Log out</button>
+  }
+</header>
+
+<router-outlet />
