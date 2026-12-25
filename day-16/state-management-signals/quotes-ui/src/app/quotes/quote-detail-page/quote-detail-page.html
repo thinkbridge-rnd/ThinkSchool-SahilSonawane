@@ -2,7 +2,11 @@
   <a routerLink="/quotes" class="back">← Back to quotes</a>
 
   @if (quoteId(); as quoteId) {
-    <app-quote-detail [quoteId]="quoteId" />
+    <app-quote-detail
+      [quoteId]="quoteId"
+      (deleted)="onDeleted()"
+      (sessionExpired)="onSessionExpired()"
+    />
   } @else {
     <div class="invalid" role="alert">
       <h2>Invalid quote id</h2>

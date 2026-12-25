@@ -172,6 +172,46 @@ describe('QuotesStore', () => {
     expect(store.quotes().length).toBe(10);
   });
 
+    it('remove: DELETE /api/quotes/{id} (204) forgets the quote and reloads the page', () => {
+    store.loadPage(1);
+    http.expectOne(isPage(1)).flush(fullPage(1));
+
+    let done = false;
+    store.remove(5).subscribe(() => (done = true));
+
+    const del = http.expectOne(r => r.method === 'DELETE' && r.url === '/api/quotes/5');
+    del.flush(null, { status: 204, statusText: 'No Content' });
+    expect(done).toBe(true);
+
+    // The loaded page is fetched again; the server no longer returns quote 5.
+    http.expectOne(isPage(1)).flush(fullPage(1).filter(q => q.id !== 5));
+    expect(store.quotes().some(q => q.id === 5)).toBe(false);
+
+    // Quote 5 is no longer cached → asking for it goes to the API (which now says 404).
+    store.getQuote(5).subscribe({ error: () => {} });
+    http
+      .expectOne(r => r.method === 'GET' && r.url === '/api/quotes/5')
+      .flush(null, { status: 404, statusText: 'Not Found' });
+  });
+
+  it('remove: a 403 (not the owner) changes nothing', () => {
+    store.loadPage(1);
+    http.expectOne(isPage(1)).flush(fullPage(1));
+
+    let status = 0;
+    store.remove(5).subscribe({ error: err => (status = err.status) });
+    http
+      .expectOne(r => r.method === 'DELETE' && r.url === '/api/quotes/5')
+      .flush(null, { status: 403, statusText: 'Forbidden' });
+
+    expect(status).toBe(403);
+    http.expectNone(isPage(1));              // no reload
+    expect(store.quotes().length).toBe(10);  // page unchanged
+
+    store.getQuote(5).subscribe();
+    http.expectNone('/api/quotes/5');        // still served from the cache
+  });
+
   // Regression (the bug from verification): the store is providedIn root, so it
   // outlived the login session. After Log out → Log in, the list and detail came
   // from the previous session's cache with no request.

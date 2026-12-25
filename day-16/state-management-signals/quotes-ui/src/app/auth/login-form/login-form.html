@@ -1,5 +1,6 @@
 <form class="card" [formGroup]="form" (ngSubmit)="submit()" aria-labelledby="login-title">
-  <h2 id="login-title">Log in to add quotes</h2>
+  <h2 id="login-title">Log in</h2>
+  <p class="intro">Sign in to browse and add quotes.</p>
 
   @if (formError(); as message) {
     <p class="form-error" role="alert">{{ message }}</p>
@@ -36,7 +37,13 @@
   </div>
 
   <!-- aria-disabled, not disabled: keeps keyboard focus (see quote-form.html). -->
-  <button type="submit" [attr.aria-disabled]="submitting() ? 'true' : null">
-    {{ submitting() ? 'Logging in…' : 'Log in' }}
-  </button>
+  <div class="actions">
+    <button
+      type="submit"
+      class="btn btn-primary"
+      [attr.aria-disabled]="submitting() ? 'true' : null"
+    >
+      {{ submitting() ? 'Logging in…' : 'Log in' }}
+    </button>
+  </div>
 </form>

@@ -95,6 +95,24 @@ export class QuotesStore {
     );
   }
 
+  // Delete method :-
+  remove(id: number): Observable<void>{
+
+    this.dropCacheIfSessionChanged();
+
+    return this.quotesService.deleteQuote(id).pipe(
+      tap(() => {
+        this.byId.delete(id);
+
+        const page = this.state().page;
+        if(page !== null){
+          this.fetch(page);
+        }
+      })
+    )
+  }
+  
+
   /**
    * Log out, a 401 (session expired) or a new login all change the token. Data
    * cached under the old token must not be shown to the new session, so start

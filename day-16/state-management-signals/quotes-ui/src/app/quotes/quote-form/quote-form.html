@@ -1,5 +1,5 @@
 <form class="card" [formGroup]="form" (ngSubmit)="submit()" aria-labelledby="quote-form-title">
-  <h2 id="quote-form-title">Add a quote <small>(Reactive Forms)</small></h2>
+  <h2 id="quote-form-title">Add a quote</h2>
 
   @if (formError(); as message) {
     <p class="form-error" role="alert">{{ message }}</p>
@@ -40,9 +40,15 @@
   <!-- aria-disabled, not disabled: a disabled button loses keyboard focus
        (Tab then restarts at the top of the page). submit() ignores clicks
        while saving, so there is still no double submit. -->
-  <button type="submit" [attr.aria-disabled]="state() === 'submitting' ? 'true' : null">
-    {{ state() === 'submitting' ? 'Saving…' : 'Save quote' }}
-  </button>
+  <div class="actions">
+    <button
+      type="submit"
+      class="btn btn-primary"
+      [attr.aria-disabled]="state() === 'submitting' ? 'true' : null"
+    >
+      {{ state() === 'submitting' ? 'Saving…' : 'Save quote' }}
+    </button>
+  </div>
 
   <!-- Always in the DOM so screen readers pick up the change. -->
   <p class="status" aria-live="polite">

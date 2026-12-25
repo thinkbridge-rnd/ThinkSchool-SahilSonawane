@@ -20,4 +20,9 @@ export class QuotesService {
   createQuote(body: CreateQuoteRequest): Observable<Quote> {
     return this.http.post<Quote>('/api/quotes', body);
   }
+
+  // delete one.register delete service to make http call
+  deleteQuote(id:number): Observable<void> {
+    return this.http.delete<void>(`/api/quotes/${id}`);
+  }
 }

@@ -1,14 +1,16 @@
 .login {
-  max-width: 440px;
+  max-width: 400px;
   margin: 0 auto;
-  padding: 0 1.25rem 3rem;
+  padding: 4rem 1.25rem 3rem;
 }
 
 .notice {
   margin: 0 0 1rem;
-  padding: 0.7rem 0.9rem;
-  border-radius: 10px;
-  background: #fff4e5;
-  color: #7a4100;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #fedf89;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  font-size: 0.9rem;
   font-weight: 600;
 }
