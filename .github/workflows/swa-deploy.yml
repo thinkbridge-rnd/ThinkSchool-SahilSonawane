@@ -1,0 +1,100 @@
+name: Day 17 - Deploy quotes-ui to Azure Static Web Apps
+
+# Runs when the app changes on main or on the Day 17 branch (so it can deploy
+# before the PR is merged), or by hand: Actions -> this workflow -> "Run
+# workflow" (that button appears only once this file is on main).
+on:
+  push:
+    branches: [main, day-17-task-1]
+    paths:
+      - 'day-17/swa-deploy/quotes-ui/**'
+      - '.github/workflows/swa-deploy.yml'
+  workflow_dispatch:
+
+# id-token: write lets this job ask GitHub for a short-lived OIDC token.
+# Azure trusts that token through a federated credential on the managed
+# identity id-github-swa-deploy, so NO secret is stored in GitHub or Azure.
+permissions:
+  id-token: write
+  contents: read
+
+# One deploy at a time; a newer one waits instead of racing the older one.
+concurrency:
+  group: swa-deploy
+  cancel-in-progress: false
+
+env:
+  SWA_NAME: swa-thinkschool-quotes
+  SWA_RESOURCE_GROUP: rg-thinkschool-quotes
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: day-17/swa-deploy/quotes-ui
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: day-17/swa-deploy/quotes-ui/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # A failing test stops the deploy.
+      - name: Unit tests
+        run: npx ng test --watch=false
+
+      # Production build -> dist/quotes-ui/browser (Angular 21 puts the site in
+      # browser/). public/staticwebapp.config.json and robots.txt are copied in.
+      - name: Build
+        run: npm run build
+
+      # OIDC login as the user-assigned managed identity. The three IDs are
+      # repository VARIABLES (identifiers, not secrets): knowing them does not
+      # let anyone sign in; only this repo's workflow on the trusted branches can.
+      - name: Azure login (OIDC, managed identity)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # The SWA deploy action needs the SWA's deployment token. Instead of
+      # storing it as a GitHub secret, read it now with the identity above
+      # (it may read ONLY this SWA), mask it in the logs, and keep it only in
+      # this job's environment. It disappears when the job ends.
+      - name: Fetch SWA deployment token (not stored)
+        run: |
+          token=$(az staticwebapp secrets list \
+            --name "$SWA_NAME" \
+            --resource-group "$SWA_RESOURCE_GROUP" \
+            --query "properties.apiKey" -o tsv)
+          if [ -z "$token" ]; then
+            echo "::error::Could not read the SWA deployment token. Check the identity's role on $SWA_NAME."
+            exit 1
+          fi
+          echo "::add-mask::$token"
+          echo "SWA_DEPLOY_TOKEN=$token" >> "$GITHUB_ENV"
+
+      # We build above, so the action only uploads the finished folder (its
+      # path is from the repo root; working-directory doesn't apply to "uses").
+      - name: Deploy to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ env.SWA_DEPLOY_TOKEN }}
+          action: upload
+          app_location: day-17/swa-deploy/quotes-ui/dist/quotes-ui/browser
+          api_location: ''
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true

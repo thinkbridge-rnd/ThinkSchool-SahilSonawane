@@ -1,0 +1,58 @@
+@let s = state();
+<!-- Same view-transition-name as this quote's card in the list (quote-<id>). -->
+<article
+  class="card"
+  [style.view-transition-name]="quoteId() ? 'quote-' + quoteId() : null"
+  [attr.aria-busy]="s.status === 'loading'"
+  aria-live="polite"
+>
+  @if (s.status === 'idle') {
+    <div class="message">
+      <span class="icon" aria-hidden="true">&ldquo;</span>
+      <h2>Select a quote</h2>
+      <p>Pick any quote from the list to read it here.</p>
+    </div>
+  } @else if (s.status === 'loading') {
+    <div class="skeleton" aria-hidden="true">
+      <span class="bar w90"></span>
+      <span class="bar w75"></span>
+      <span class="bar w60"></span>
+      <span class="bar w30 author"></span>
+    </div>
+    <span class="sr-only">Loading quote #{{ s.id }}…</span>
+  } @else if (s.status === 'loaded') {
+    <blockquote>
+      <p class="text">{{ s.quote.text }}</p>
+      <footer>
+        <span class="author">{{ s.quote.author }}</span>
+        <span class="id">#{{ s.quote.id }}</span>
+      </footer>
+    </blockquote>
+    <div class="actions">
+      <button
+        type="button"
+        class="btn btn-danger delete"
+        (click)="delete(s.quote)"
+        [attr.aria-disabled]="deleting()"
+      >
+        {{ deleting() ? 'Deleting…' : 'Delete quote' }}
+      </button>
+    </div>
+    @if (deleteError(); as message) {
+      <p class="delete-error" role="alert">{{ message }}</p>
+    }
+  } @else if (s.status === 'not-found') {
+    <div class="message">
+      <span class="icon" aria-hidden="true">?</span>
+      <h2>Quote not found</h2>
+      <p>Quote #{{ s.id }} doesn't exist any more. Try another one.</p>
+    </div>
+  } @else {
+    <div class="message error" role="alert">
+      <span class="icon" aria-hidden="true">!</span>
+      <h2>Could not load the quote</h2>
+      <p>{{ s.message }}</p>
+      <button type="button" class="btn btn-primary retry" (click)="retry()">Try again</button>
+    </div>
+  }
+</article>

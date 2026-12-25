@@ -1,0 +1,110 @@
+:host { display: block; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 2rem;
+  min-height: 220px;
+}
+
+blockquote { margin: 0; }
+
+.text {
+  margin: 0 0 1.5rem;
+  font-size: 1.3rem;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.text::before {
+  content: '\201C';
+  display: block;
+  font: 700 3rem/1 Georgia, serif;
+  color: var(--accent);
+  margin-bottom: 0.25rem;
+}
+
+footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.author { font-weight: 600; color: var(--text); }
+
+.id {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+}
+
+.message { text-align: center; padding: 1.5rem 0.5rem; color: var(--text-muted); }
+
+.message h2 { margin: 0.75rem 0 0.35rem; font-size: 1.1rem; color: var(--text); }
+
+.message p { margin: 0; font-size: 0.95rem; }
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 700 1.4rem/1 Georgia, serif;
+}
+
+.error .icon { background: var(--danger-soft); color: var(--danger); }
+
+.error h2 { color: var(--danger); }
+
+.retry { margin-top: 1.25rem; }
+
+.skeleton { display: flex; flex-direction: column; gap: 0.75rem; }
+
+.bar {
+  display: block;
+  height: 1rem;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, #eef0f3 25%, #f6f7f9 50%, #eef0f3 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite linear;
+}
+
+.bar.author { margin-top: 1rem; }
+.w90 { width: 90%; }
+.w75 { width: 75%; }
+.w60 { width: 60%; }
+.w30 { width: 30%; }
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar { animation: none; }
+}
+
+.actions {
+  margin-top: 1.5rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.delete-error {
+  margin: 0.75rem 0 0;
+  text-align: right;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--danger);
+}

@@ -1,0 +1,80 @@
+/* Shared by QuoteForm and LoginForm. Buttons use the global .btn classes (styles.css). */
+:host { display: block; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 1.25rem;
+}
+
+h2 {
+  margin: 0 0 1rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.intro { margin: -0.6rem 0 1.25rem; font-size: 0.9rem; color: var(--text-muted); }
+
+.field { margin-bottom: 1rem; }
+
+label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+input,
+textarea {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+textarea { min-height: 7rem; resize: vertical; }
+
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+
+[aria-invalid='true'] { border-color: var(--danger); }
+
+[aria-invalid='true']:focus-visible { box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.25); }
+
+.hint { margin: 0.3rem 0 0; font-size: 0.8rem; color: var(--text-subtle); }
+
+.error { margin: 0.3rem 0 0; font-size: 0.8rem; font-weight: 600; color: var(--danger); }
+
+.form-error {
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid #fecdca;
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.actions { margin-top: 0.25rem; }
+
+.actions .btn { width: 100%; }
+
+.status {
+  margin: 0.75rem 0 0;
+  min-height: 1.25em;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--success);
+}
