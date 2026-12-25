@@ -1,0 +1,66 @@
+<section class="panel">
+  <div class="toolbar">
+    <label class="search">
+      <span class="search-label">Filter this page by author</span>
+      <input
+        type="search"
+        [value]="authorFilter()"
+        (input)="onFilterInput($event)"
+        placeholder="e.g. Twain"
+      />
+    </label>
+  </div>
+
+  @if (loading()) {
+    <p class="meta">Loading quotes…</p>
+  } @else if (error()) {
+    <p class="meta error" role="alert">{{ error() }}</p>
+  } @else {
+    <p class="meta">Showing {{ visibleCount() }} of {{ quotes().length }} on this page</p>
+    <ul>
+      @for (q of visibleQuotes(); track q.id) {
+        <li>
+          <!-- A real link to /quotes/{id}: middle-click and "open in new tab" work.
+               view-transition-name is unique per quote and matches the detail card,
+               so the browser morphs this card into the detail. -->
+          <a
+            class="card"
+            [routerLink]="['/quotes', q.id]"
+            [style.view-transition-name]="'quote-' + q.id"
+          >
+            <span class="text">{{ q.text }}</span>
+            <span class="author">{{ q.author }}</span>
+          </a>
+        </li>
+      } @empty {
+        <li class="empty">
+          @if (quotes().length === 0) {
+            No quotes on this page.
+          } @else {
+            No quotes match "{{ authorFilter() }}".
+          }
+        </li>
+      }
+    </ul>
+  }
+
+  <nav class="pager" aria-label="Pages">
+    <button
+      type="button"
+      class="btn btn-secondary"
+      (click)="previous()"
+      [disabled]="page() === 1 || loading()"
+    >
+      ← Previous
+    </button>
+    <span class="page-number">Page {{ page() }}</span>
+    <button
+      type="button"
+      class="btn btn-secondary"
+      (click)="next()"
+      [disabled]="isLastPage() || loading()"
+    >
+      Next →
+    </button>
+  </nav>
+</section>

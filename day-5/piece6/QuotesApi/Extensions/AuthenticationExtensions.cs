@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Options;
@@ -30,7 +31,8 @@ public static class AuthenticationExtensions
             })
             .AddPolicyScheme(AuthSchemeSelector.SmartScheme, AuthSchemeSelector.SmartScheme, _ => { })
             .AddJwtBearer(AuthSchemeSelector.InternalJwtScheme)
-            .AddJwtBearer(AuthSchemeSelector.EntraJwtScheme);
+            .AddJwtBearer(AuthSchemeSelector.EntraJwtScheme)
+            .AddJwtBearer(AuthSchemeSelector.ServiceJwtScheme);
 
         services.AddOptions<PolicySchemeOptions>(AuthSchemeSelector.SmartScheme)
             .Configure<IOptions<JwtOptions>>((options, jwt) =>
@@ -82,6 +84,53 @@ public static class AuthenticationExtensions
                     ValidAudience = entra.ClientId,
                     ValidateLifetime = true,
                     ValidateIssuerSigningKey = true
+                };
+            });
+
+        // Day 17: the quotes proxy's managed-identity token. Same Entra tenant,
+        // issuer and audience (the QuotesApi-Day3 app) as EntraJwt, but read
+        // from X-Service-Authorization, because Authorization already carries
+        // the user's own token.
+        services.AddOptions<JwtBearerOptions>(AuthSchemeSelector.ServiceJwtScheme)
+            .Configure<IOptions<EntraOptions>, IHttpClientFactory>((options, entraOptions, httpClientFactory) =>
+            {
+                var entra = entraOptions.Value;
+                options.Backchannel = httpClientFactory.CreateClient(
+                    ResilienceExtensions.EntraMetadataClient);
+                options.Authority = entra.Authority;
+                // Keep the short claim names ("roles", "oid") that
+                // ServiceTokenRules checks.
+                options.MapInboundClaims = false;
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = entra.Authority,
+                    ValidateAudience = true,
+                    ValidAudience = entra.ClientId,
+                    ValidateLifetime = true,
+                    ValidateIssuerSigningKey = true
+                };
+                options.Events = new JwtBearerEvents
+                {
+                    OnMessageReceived = context =>
+                    {
+                        var header = context.Request.Headers[ServiceAuthOptions.HeaderName].ToString();
+                        if (AuthenticationHeaderValue.TryParse(header, out var value)
+                            && string.Equals(value.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase)
+                            && !string.IsNullOrWhiteSpace(value.Parameter))
+                        {
+                            context.Token = value.Parameter;
+                        }
+                        else
+                        {
+                            // Without NoResult(), JwtBearer falls back to the
+                            // Authorization header, and the USER's Entra token
+                            // could be taken for a service token.
+                            context.NoResult();
+                        }
+
+                        return Task.CompletedTask;
+                    }
                 };
             });
 

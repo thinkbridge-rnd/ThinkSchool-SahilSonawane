@@ -1,0 +1,18 @@
+<a class="skip-link" href="#main-content">Skip to content</a>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" routerLink="/quotes" aria-label="Quotes, home">
+      <span class="brand-mark" aria-hidden="true">&ldquo;</span>
+      <h1>Quotes</h1>
+    </a>
+
+    @if (auth.isLoggedIn()) {
+      <button type="button" class="btn btn-secondary" (click)="logout()">Log out</button>
+    }
+  </div>
+</header>
+
+<div id="main-content" class="content" tabindex="-1">
+  <router-outlet />
+</div>

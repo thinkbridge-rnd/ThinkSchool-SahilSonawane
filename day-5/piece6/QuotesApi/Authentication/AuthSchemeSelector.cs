@@ -13,6 +13,11 @@ public static class AuthSchemeSelector
     public const string EntraJwtScheme = "EntraJwt";
     public const string SmartScheme = "Smart";
 
+    // Day 17: validates the proxy's managed-identity token from the
+    // X-Service-Authorization header. Never chosen by Select() below: it is
+    // only run explicitly by ServiceTokenMiddleware.
+    public const string ServiceJwtScheme = "ServiceJwt";
+
     public static string Select(string? authorizationHeader, string internalIssuer)
     {
         if (!AuthenticationHeaderValue.TryParse(authorizationHeader, out var header)

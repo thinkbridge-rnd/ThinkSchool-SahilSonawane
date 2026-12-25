@@ -30,6 +30,13 @@ public static class OptionsExtensions
                 .ValidateOnStart();
             services.AddSingleton<IValidateOptions<EntraOptions>, EntraOptionsValidator>();
 
+            services.AddOptions<ServiceAuthOptions>()
+                .Bind(configuration.GetSection(ServiceAuthOptions.SectionName))
+                .Validate(
+                    options => !options.Enabled || !string.IsNullOrWhiteSpace(options.RequiredRole),
+                    "ServiceAuth:RequiredRole is required when ServiceAuth:Enabled is true.")
+                .ValidateOnStart();
+
             services.AddOptions<PagingOptions>()
                 .Bind(configuration.GetSection(PagingOptions.SectionName))
                 .ValidateDataAnnotations()
