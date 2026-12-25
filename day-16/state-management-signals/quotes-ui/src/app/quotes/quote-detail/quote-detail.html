@@ -28,6 +28,19 @@
         <span class="id">#{{ s.quote.id }}</span>
       </footer>
     </blockquote>
+    <div class="actions">
+      <button
+        type="button"
+        class="btn btn-danger delete"
+        (click)="delete(s.quote)"
+        [attr.aria-disabled]="deleting()"
+      >
+        {{ deleting() ? 'Deleting…' : 'Delete quote' }}
+      </button>
+    </div>
+    @if (deleteError(); as message) {
+      <p class="delete-error" role="alert">{{ message }}</p>
+    }
   } @else if (s.status === 'not-found') {
     <div class="message">
       <span class="icon" aria-hidden="true">?</span>
@@ -39,7 +52,7 @@
       <span class="icon" aria-hidden="true">!</span>
       <h2>Could not load the quote</h2>
       <p>{{ s.message }}</p>
-      <button type="button" class="retry" (click)="retry()">Try again</button>
+      <button type="button" class="btn btn-primary retry" (click)="retry()">Try again</button>
     </div>
   }
 </article>

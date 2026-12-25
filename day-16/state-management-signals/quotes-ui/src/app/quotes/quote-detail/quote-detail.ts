@@ -1,9 +1,10 @@
-import { Component, inject, input } from '@angular/core';
+import { Component, inject, input,output,signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ApiError } from '../../core/api-error';
 import { Observable, Subject, catchError, map, merge, of, startWith, switchMap } from 'rxjs';
 import { Quote } from '../quote';
 import { QuotesStore } from '../quotes.store';
+import { AuthService } from '../../auth/auth.service';
 
 export type DetailState =
   | { status: 'idle' }
@@ -21,8 +22,15 @@ const IDLE: DetailState = { status: 'idle' };
 })
 export class QuoteDetail {
   private readonly store = inject(QuotesStore);
+  private readonly auth = inject(AuthService);
 
   readonly quoteId = input<number | null>(null);
+
+  readonly deleted = output<number>();
+  readonly sessionExpired = output<void>();
+
+  readonly deleting = signal(false);
+  readonly deleteError = signal<string | null>(null);
 
   // Re-selecting the same id does not notify (signals skip equal values), so a
   // retry gets its own trigger that re-reads the current id.
@@ -40,6 +48,45 @@ export class QuoteDetail {
 
   retry(): void {
     this.retry$.next();
+  }
+  
+    delete(quote: Quote): void {
+    
+    if (this.deleting()) {
+      return;
+    }
+    if (!confirm(`Delete quote #${quote.id} by ${quote.author}? This can't be undone.`)) {
+      return;
+    }
+
+    this.deleting.set(true);
+    this.deleteError.set(null);
+
+    this.store.remove(quote.id).subscribe({
+      next: () => {
+        this.deleting.set(false);
+        this.deleted.emit(quote.id);
+      },
+      error: (err: ApiError) => {
+        this.deleting.set(false);
+        this.handleDeleteError(err);
+      },
+    });
+  }
+
+  private handleDeleteError(err: ApiError): void {
+    if (err.status === 401) {
+      this.auth.logout();
+      this.sessionExpired.emit();
+      return;
+    }
+    this.deleteError.set(
+      err.status === 403
+        ? 'You can only delete your own quotes.'
+        : err.status === 404
+          ? 'This quote was already deleted.'
+          : 'Could not delete the quote. Try again.',
+    );
   }
 
   private load(id: number): Observable<DetailState> {

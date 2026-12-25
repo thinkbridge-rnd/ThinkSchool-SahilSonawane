@@ -1,13 +1,15 @@
-<section>
-  <label class="search">
-    <span>Filter by author</span>
-    <input
-      type="search"
-      [value]="authorFilter()"
-      (input)="onFilterInput($event)"
-      placeholder="e.g. Twain"
-    />
-  </label>
+<section class="panel">
+  <div class="toolbar">
+    <label class="search">
+      <span class="search-label">Filter this page by author</span>
+      <input
+        type="search"
+        [value]="authorFilter()"
+        (input)="onFilterInput($event)"
+        placeholder="e.g. Twain"
+      />
+    </label>
+  </div>
 
   @if (loading()) {
     <p class="meta">Loading quotes…</p>
@@ -26,8 +28,8 @@
             [routerLink]="['/quotes', q.id]"
             [style.view-transition-name]="'quote-' + q.id"
           >
-            <span class="author">{{ q.author }}</span>
             <span class="text">{{ q.text }}</span>
+            <span class="author">{{ q.author }}</span>
           </a>
         </li>
       } @empty {
@@ -43,11 +45,21 @@
   }
 
   <nav class="pager" aria-label="Pages">
-    <button type="button" (click)="previous()" [disabled]="page() === 1 || loading()">
+    <button
+      type="button"
+      class="btn btn-secondary"
+      (click)="previous()"
+      [disabled]="page() === 1 || loading()"
+    >
       ← Previous
     </button>
-    <span>Page {{ page() }}</span>
-    <button type="button" (click)="next()" [disabled]="isLastPage() || loading()">
+    <span class="page-number">Page {{ page() }}</span>
+    <button
+      type="button"
+      class="btn btn-secondary"
+      (click)="next()"
+      [disabled]="isLastPage() || loading()"
+    >
       Next →
     </button>
   </nav>

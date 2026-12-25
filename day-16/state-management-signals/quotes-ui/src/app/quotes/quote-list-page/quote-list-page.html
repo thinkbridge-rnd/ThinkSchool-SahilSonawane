@@ -1,8 +1,16 @@
 <main class="page">
-  <section class="add" aria-label="Add a quote">
-    <app-quote-form (created)="onCreated($event)" (sessionExpired)="onSessionExpired()" />  </section>
+  <header class="page-header">
+    <h2>Quotes</h2>
+    <p>Browse the collection, open a quote to read it in full, or add your own.</p>
+  </header>
 
-  <section class="list" aria-label="All quotes">
-    <app-quote-list [page]="pageNumber()" (pageChange)="onPageChange($event)" />
-  </section>
+  <div class="layout">
+    <section class="add" aria-label="Add a quote">
+      <app-quote-form (created)="onCreated($event)" (sessionExpired)="onSessionExpired()" />
+    </section>
+
+    <section class="list" aria-label="All quotes">
+      <app-quote-list [page]="pageNumber()" (pageChange)="onPageChange($event)" />
+    </section>
+  </div>
 </main>

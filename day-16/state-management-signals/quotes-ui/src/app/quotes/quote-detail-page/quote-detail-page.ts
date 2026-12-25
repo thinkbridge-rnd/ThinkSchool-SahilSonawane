@@ -1,6 +1,6 @@
-import { Component, computed, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, input,inject } from '@angular/core';
 import { QuoteDetail } from '../quote-detail/quote-detail';
+import {Router, RouterLink} from '@angular/router';
 
 // The API's GET /api/quotes/{id:int}: a C# int, so a real quote id is 1..2147483647.
 const MAX_QUOTE_ID = 2_147_483_647;
@@ -25,4 +25,17 @@ export class QuoteDetailPage {
   readonly id = input.required<string>();
 
   readonly quoteId = computed(() => parseQuoteId(this.id()));
+
+  private readonly router = inject(Router);
+
+  onDeleted(): void {
+    this.router.navigate(['/quotes']);
+  }
+
+  onSessionExpired(): void {
+    // QuoteDetail has already called auth.logout().
+    this.router.navigate(['/login'], {
+      queryParams: { expired: 1, returnUrl: `/quotes/${this.id()}` },
+    });
+  }
 }
