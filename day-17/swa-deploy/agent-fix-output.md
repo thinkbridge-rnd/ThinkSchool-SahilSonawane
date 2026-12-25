@@ -1,4 +1,88 @@
-# Day 17: The bug I caught: the deploy fell back to a stored secret
+# Day 17: The bugs I caught
+
+1. **The agent called the SWA linked backend "managed identity", but the API call carried no token** (the main one)
+2. The deploy fell back to a stored secret
+
+---
+
+# Bug 1: "Managed identity" that wasn't
+
+## What the agent did
+
+It linked `quotes-api` to the SWA as a backend and described it as "the managed link" and "SWA-managed trust,
+no client secret". The README, the learning notes and my first exercise paste presented it under the
+Managed-Identity requirement.
+
+## Why it was wrong
+
+`az containerapp auth show` after linking:
+
+```json
+"identityProviders": { "azureStaticWebApps": { "enabled": true,
+  "registration": { "clientId": "white-tree-0f97c7500.3.azurestaticapps.net" } } }
+```
+
+That's Container Apps **platform auth** that only lets requests through if this SWA proxied them. It's a lock on
+who may reach the API, and it stores no secret, but:
+
+- there's **no Entra access token** on the request, so nothing ever proves an issuer, an audience or an identity;
+- the API code never sees who the caller is, and has no role or audience check for it;
+- no managed identity is involved at all. The only managed identity in the design was the deploy's.
+
+The task asks for "the code that authenticates to your API via Managed Identity" and proof that "the API call
+carries a managed-identity token". There was no such code and no such token.
+
+## How I caught it
+
+Reading the `auth show` output against the task wording, I asked the agent to verify the claim, with the rule
+"do not claim Managed Identity authentication works unless you can demonstrate the actual token flow". It
+confirmed the overclaim, explained what the linked backend really does, and proposed the smallest fix.
+
+## The fix: a Function proxy with a system-assigned managed identity, validated by the API
+
+- **Proxy** `day-17/swa-deploy/quotes-proxy` → `func-quotes-proxy-1062`: for every `/api/*` request it calls
+  `ManagedIdentityCredential.getToken("api://fd8ed3bb-04ef-4b23-b1ba-2e908a67a329/.default")` and sends the
+  token in `X-Service-Authorization`. The user's `Authorization: Bearer` passes through untouched.
+- **API** `day-5/piece6`: a third JwtBearer scheme `ServiceJwt` (issuer, audience, signature, lifetime), plus
+  `ServiceTokenMiddleware` on `/api/*`: no or invalid token → 401, no `Quotes.Proxy` role or wrong `oid` → 403.
+  `HttpContext.User` is untouched, so the user login, `can-edit-quotes` and the quote-owner rule don't change.
+- **Entra**: app role `Quotes.Proxy` (Application) on `QuotesApi-Day3`, assigned to the Function's identity.
+- **Wiring**: unlink `quotes-api` (`--remove-backend-auth`), deploy the API, set `ServiceAuth__Enabled=true`,
+  link the Function to the SWA.
+
+The code is in `agent-output.md` §2.5.
+
+## A trap the fix avoids
+
+If a request has no `X-Service-Authorization` header, `JwtBearer` falls back to reading `Authorization`. Then
+a *user's* Entra token for the same API would be validated as if it were a service token. `OnMessageReceived`
+calls `context.NoResult()` when the header is missing, so that can't happen.
+
+## Re-check (all run against the live resources)
+
+| Check | Result |
+|---|---|
+| Direct call to `quotes-api`, no service token | **401** `Service token required` |
+| Through the proxy | **200** `[{"id":6,…}]` |
+| Direct call to the Function after linking | **401** (only the SWA may call it) |
+| API log `Service token accepted` | `iss https://login.microsoftonline.com/673380db-…/v2.0`, `aud fd8ed3bb-…`, `ver 2.0`, `oid 8268381b-…`, `azp b965f9b4-…`, `roles Quotes.Proxy` |
+| Proxy log (Application Insights) | the same claims, plus `tid` and `exp` |
+| `az functionapp identity show` / `az ad sp show --id 8268381b-…` | principalId `8268381b-…` = `oid`; appId `b965f9b4-…` = `azp`; name `func-quotes-proxy-1062` |
+| My own valid Entra token in `X-Service-Authorization` | **403** `Caller is not the quotes proxy` (no role) |
+| `Bearer abc.def.ghi` | **401** |
+| Function settings / SWA settings / storage shared key | no secrets / `{}` / `false` |
+| `dotnet test` | green, including 6 new `ServiceTokenRulesTests` |
+| The live site | login, list, create, delete all work through the new path |
+
+## What I'd tell a reviewer
+
+"The first design met 'no stored secret' but not 'Managed-Identity auth', and the docs said otherwise. I caught
+the overclaim by reading the real Azure config instead of the agent's description. Now the API call carries an
+Entra token from the proxy's managed identity, and the claims in both logs match the identity Azure reports."
+
+---
+
+# Bug 2: The deploy fell back to a stored secret
 
 ## What the agent did
 

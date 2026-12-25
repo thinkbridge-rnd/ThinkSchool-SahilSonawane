@@ -138,6 +138,10 @@ try
 
     app.UseMiddleware<ExceptionHandlingMiddleware>();
 
+    // Day 17: /api/* only through the quotes proxy (managed-identity token in
+    // X-Service-Authorization). Does nothing unless ServiceAuth:Enabled is true.
+    app.UseMiddleware<ServiceTokenMiddleware>();
+
     app.UseAuthentication();
     app.UseAuthorization();
 
