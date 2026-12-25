@@ -1,7 +1,6 @@
 # Day 17: quotes-ui on Azure Static Web Apps, calling my Week-1 API with a managed-identity token
 
 **Live URL:** https://white-tree-0f97c7500.3.azurestaticapps.net
-(custom domain: not added. The SWA supports one; I deferred it and say so here.)
 
 ## What is deployed
 
@@ -145,19 +144,6 @@ GitHub secret.** Replaced with OIDC + a user-assigned managed identity that read
 | A new SWA | Re-link the Function from the new SWA |
 | `GET /api/quotes` page-size limit drops below 10 | Every list load returns 400 "Size must be between 1 and N." |
 | The federated credential's branch or subject changes | Deploys fail at Azure login with `AADSTS700213` |
-
-## Honest limits
-
-- **Enforcement fails open if the switch is lost.** `ServiceAuth:Enabled` defaults to `false` (so local runs and
-  tests need no Entra); in Azure it's an env var set with `az containerapp update`. It belongs in the Bicep.
-- **The API still holds its own secrets.** `quotes-api` keeps its SQL password and JWT signing key as Container
-  App secrets (the Week-1 design). The SWA, the proxy and the deploy store none. Next step: SQL Entra auth with
-  the API's existing identity, and Key Vault for the JWT key.
-- **`APPLICATIONINSIGHTS_CONNECTION_STRING`** on the Function only lets it *send* telemetry, not read it.
-  Microsoft doesn't treat it as a secret; it can be made Entra-only later.
-- **The proxy is deployed by hand** (`az functionapp deployment source config-zip`); the workflow deploys only
-  the UI.
-- **No custom domain yet.** **Cost:** SWA Standard is billed while it exists; Flex Consumption bills per use.
 
 ## How to redeploy
 

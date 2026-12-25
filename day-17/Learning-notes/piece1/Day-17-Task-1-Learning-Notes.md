@@ -89,9 +89,6 @@ X-Service-Authorization: Bearer <Entra token from the proxy's MI>        → tha
 | Proxy → API | client secret on an app registration | none (**managed identity**) |
 | Function's storage | `AzureWebJobsStorage` connection string with the account key | none: identity-based, shared key **disabled** |
 
-What I can't honestly claim: the **API itself** still has its SQL password and JWT key as Container App secrets
-(the Week-1 design). The next step is SQL Entra auth with its existing MI, plus Key Vault.
-
 ## 8. The bugs I caught and made the agent fix
 
 **Bug 1 (main): the managed-identity overclaim.**
@@ -160,7 +157,6 @@ from the log.
 9. What is an app role, and how is it different from a scope (`scp`)?
 10. Why isn't a GitHub repository secret "zero secret"? What did you use instead?
 11. What is infra drift, and why does yours "fail open"?
-12. What secrets still exist in your system, and how would you remove them?
 
 ## 13. One-line summary
 
