@@ -85,4 +85,172 @@ Lighthouse ≥ 95 on the live site.
 
 ## 2. The agent's output
 
-_To be filled in after step 4: the config, the workflow and the portal wiring._
+### 2.1 SWA config: `quotes-ui/public/staticwebapp.config.json`
+
+Angular copies `public/` into the build output, so the file lands next to `index.html`, where SWA reads it.
+
+```json
+{
+  "$schema": "https://json.schemastore.org/staticwebapp.config.json",
+  "navigationFallback": {
+    "rewrite": "/index.html",
+    "exclude": ["/api/*", "/*.{js,css,map,ico,png,svg,jpg,jpeg,webp,woff,woff2,txt,json}"]
+  },
+  "globalHeaders": {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
+  }
+}
+```
+
+- **`navigationFallback`:** any path that isn't a file returns `index.html`, so a refresh on `/quotes/5` boots
+  the app instead of a 404. `/api/*` is excluded: those go to the linked backend.
+- **No Content-Security-Policy yet.** Angular inlines critical CSS with an `onload` attribute, which a
+  strict CSP blocks (the page would render unstyled). It isn't needed for Lighthouse ≥ 95.
+
+`quotes-ui/public/robots.txt` (`User-agent: *` / `Allow: /`): without it, the fallback answers
+`/robots.txt` with HTML, and Lighthouse SEO flags it as invalid.
+
+### 2.2 CI/CD, first version (⚠ the bug: a stored secret)
+
+The first `.github/workflows/swa-deploy.yml` built the app and uploaded it with a **stored GitHub secret**,
+exactly as my brief asked ("the only credential: the SWA deployment token as the GitHub secret"):
+
+```yaml
+      - name: Deploy to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}   # ⚠ stored secret
+          action: upload
+          app_location: day-17/swa-deploy/quotes-ui/dist/quotes-ui/browser
+          ...
+```
+
+I caught it before adding the secret: the task requires zero secret in the repo **or settings**, and a
+repository secret lives in the repo's settings. See `agent-fix-output.md`.
+
+### 2.3 CI/CD, final version: OIDC + managed identity, no stored secret
+
+`.github/workflows/swa-deploy.yml` (abridged; the full file is in the repo):
+
+```yaml
+on:
+  push:
+    branches: [main, day-17-task-1]
+    paths: ['day-17/swa-deploy/quotes-ui/**', '.github/workflows/swa-deploy.yml']
+  workflow_dispatch:
+
+permissions:
+  id-token: write        # lets the job ask GitHub for a short-lived OIDC token
+  contents: read
+
+env:
+  SWA_NAME: swa-thinkschool-quotes
+  SWA_RESOURCE_GROUP: rg-thinkschool-quotes
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: day-17/swa-deploy/quotes-ui } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: day-17/swa-deploy/quotes-ui/package-lock.json }
+      - run: npm ci
+      - run: npx ng test --watch=false      # a failing test stops the deploy
+      - run: npm run build                  # -> dist/quotes-ui/browser
+
+      - name: Azure login (OIDC, managed identity)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}             # repository VARIABLES: identifiers, not secrets
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Fetch SWA deployment token (not stored)
+        run: |
+          token=$(az staticwebapp secrets list --name "$SWA_NAME" --resource-group "$SWA_RESOURCE_GROUP" \
+            --query "properties.apiKey" -o tsv)
+          echo "::add-mask::$token"
+          echo "SWA_DEPLOY_TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: Deploy to Azure Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ env.SWA_DEPLOY_TOKEN }}   # in memory for this job only
+          action: upload
+          app_location: day-17/swa-deploy/quotes-ui/dist/quotes-ui/browser
+          api_location: ''
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+```
+
+The Azure side, as run (the commands are in the README):
+
+| Piece | Value |
+|---|---|
+| User-assigned managed identity | `id-github-swa-deploy` in `rg-thinkschool-quotes` |
+| Federated credentials | issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`, subjects `repo:thinkbridge-rnd@161419152/ThinkSchool-SahilSonawane@1497214649:ref:refs/heads/day-17-task-1` and `…:ref:refs/heads/main` |
+| Role | **Contributor scoped to `swa-thinkschool-quotes` only** (lets it read that one SWA's deployment token) |
+| GitHub | 3 repository **variables** (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`); **no secrets** |
+
+### 2.4 The auth wiring to the Week-1 API: SWA linked backend
+
+No code: the Angular app already calls relative `/api/...` URLs. The wiring is the link:
+
+```powershell
+$apiId = az containerapp show --name quotes-api --resource-group rg-thinkschool-quotes --query id -o tsv
+az containerapp ingress update --name quotes-api --resource-group rg-thinkschool-quotes --allow-insecure false
+az staticwebapp backends link --name swa-thinkschool-quotes --resource-group rg-thinkschool-quotes `
+  --backend-resource-id $apiId --backend-region "Central India"
+```
+
+What linking did to `quotes-api` (`az containerapp auth show`, verified):
+
+```json
+{
+  "globalValidation": { "unauthenticatedClientAction": "RedirectToLoginPage" },
+  "identityProviders": {
+    "azureStaticWebApps": {
+      "enabled": true,
+      "registration": { "clientId": "white-tree-0f97c7500.3.azurestaticapps.net" }
+    }
+  },
+  "platform": { "enabled": true }
+}
+```
+
+- The Container App's built-in auth now trusts **only** requests proxied by this SWA (identified by its
+  host name). A direct call to `*.azurecontainerapps.io` gets **401**.
+- There's **no `clientSecretSettingName`** and no secret value: SWA and the Container App platform handle
+  the trust between them. Nothing for us to store or rotate.
+- The browser's own `Authorization: Bearer <app JWT>` is still forwarded: `POST /api/quotes` → 200 and
+  `DELETE /api/quotes/{id}` → 204 through the SWA.
+
+### 2.5 One Lighthouse change (after the first run)
+
+`quotes-ui/src/app/app.config.ts`:
+
+```ts
+provideRouter(
+  routes,
+  withComponentInputBinding(),
+  withViewTransitions({ skipInitialTransition: true }),
+),
+```
+
+The first navigation at page load (the guard's redirect to `/login`) no longer runs a View Transition.
+Performance went from 76 to 95 (Total Blocking Time was 1,100 ms).
+
+### 2.6 Assumptions the agent made that the brief didn't state
+
+1. **The deploy credential could be a GitHub secret.** Wrong for this task; fixed (see `agent-fix-output.md`).
+2. **The OIDC subject is `repo:<org>/<repo>:ref:<ref>`.** Wrong for this org: it adds immutable IDs
+   (`org@161419152/repo@1497214649`). Fixed from the subject printed in the failed login log.
+3. **Any external Container App can be linked.** Wrong: SWA requires HTTPS-only ingress, and the Day 5
+   Bicep module left `allowInsecure` on. Fixed with `--allow-insecure false`.
+4. Region East Asia for the SWA (closest available to Central India; the content is served from a global CDN).
+5. Deploys also run on `day-17-task-1`, so the site can go live before the PR is merged.
