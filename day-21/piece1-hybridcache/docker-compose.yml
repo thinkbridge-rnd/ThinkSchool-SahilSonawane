@@ -1,0 +1,7 @@
+# Redis for local development: the second cache level (L2).
+# SQL Server still runs from day-5/piece6/docker-compose.yml.
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
