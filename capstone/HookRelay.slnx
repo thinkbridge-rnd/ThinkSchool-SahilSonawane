@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HookRelay.Api/HookRelay.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Deliveries/">
+    <Project Path="src/Modules/Deliveries/Deliveries.Application/Deliveries.Application.csproj" />
+    <Project Path="src/Modules/Deliveries/Deliveries.Domain/Deliveries.Domain.csproj" />
+    <Project Path="src/Modules/Deliveries/Deliveries.Infrastructure/Deliveries.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Subscriptions/">
+    <Project Path="src/Modules/Subscriptions/Subscriptions.Contracts/Subscriptions.Contracts.csproj" />
+    <Project Path="src/Modules/Subscriptions/Subscriptions/Subscriptions.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Deliveries.Domain.Tests/Deliveries.Domain.Tests.csproj" />
+  </Folder>
+</Solution>
