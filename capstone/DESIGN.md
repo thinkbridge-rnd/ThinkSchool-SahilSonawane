@@ -1,110 +1,109 @@
 # HookRelay: one-page design
 
-**HookRelay delivers events between applications.** An app sends one event, such as `order.paid`. HookRelay sends it to
-every subscriber, retries the ones that are down, and shows what failed so that a person can replay it.
+**HookRelay passes a message from one app to many other apps, and keeps trying if one of them is down.**
 
-**Example:** a shop receives a payment. The delivery company, the accounting app and the email app must all know, even if
-one of them is down for 10 minutes.
+> **Status:** design and empty projects only. No feature is built yet.
 
-> **Status:** design and empty solution structure only. No feature is implemented yet.
+## 1. The problem, with an example
 
-## 1. Bounded contexts
+A customer pays in an online shop. Three other apps must know:
 
-| Context | Job | Its words |
+| App | Why |
+|---|---|
+| Delivery company | To ship the order |
+| Accounting app | To record the payment |
+| Email app | To thank the customer |
+
+If the delivery company's app is down at that moment, the message could be lost and the order would never ship.
+
+With HookRelay, the shop sends **one** message, `order.paid`. HookRelay sends it to all three apps. If one is down, it
+tries again later. If it still fails, a person can see it and press **Replay**.
+
+## 2. Two parts (bounded contexts)
+
+| Part | Its job | Example |
 |---|---|---|
-| **Deliveries** (core) | Accepts events, sends them, retries, keeps the history | Event, Delivery, Attempt, Replay |
-| **Subscriptions** (supporting) | Knows who wants which events, and at which URL | Subscriber, Event type, Target URL |
+| **Subscriptions** | Remembers who wants which message | "The delivery company wants `order.paid` at this URL" |
+| **Deliveries** (the core) | Sends the messages and retries | "Sent to accounting. Delivery company is down, try again in 1 minute" |
 
-Each context owns its data. Deliveries asks one question through `Subscriptions.Contracts`: *"who wants `order.paid`?"*
-It never reads the Subscriptions tables.
+Each part has its own data. Deliveries only asks Subscriptions: *"who wants `order.paid`?"*
 
-## 2. Core aggregate: `Delivery`
+## 3. The main object (core aggregate): `Delivery`
 
-One `Delivery` is **one event going to one subscriber**. With three subscribers there are three deliveries, so each one
-succeeds or fails separately. It contains its list of `Attempt`s, and refers to the subscription only by ID.
+One `Delivery` means **one message going to one app**. In our example there are three, so if the email app is down, the
+other two still get their message.
 
-```
-Pending ──► Delivered
-   │            ▲
-   ▼            │
-Retrying ───────┘
-   │
-   ▼
-Failed ──(Replay)──► Pending
-```
+| Status | Meaning | What can happen next |
+|---|---|---|
+| `Pending` | Waiting to be sent | `Delivered` or `Retrying` |
+| `Retrying` | Failed, will try again | `Delivered`, or `Failed` after 5 attempts |
+| `Delivered` | The app received it | Nothing, it is finished |
+| `Failed` | All 5 attempts failed | `Pending`, if a person presses Replay |
 
-Rules the aggregate protects:
+Its rules:
 
-1. At most 5 attempts, with growing waits: 1 min, 5 min, 30 min, 2 h. After the fifth failure it is `Failed`.
-2. A delivered message is never sent again.
-3. Only a failed delivery can be replayed. It gets 5 new attempts and keeps its history.
+1. **At most 5 attempts.** The waits between them grow: 1 minute, 5 minutes, 30 minutes, 2 hours.
+2. **A delivered message is never sent again.**
+3. **Only a failed message can be replayed.** It then gets 5 new attempts.
 
-## 3. Async flows
+All changes go through the `Delivery` object, so no other code can skip these rules.
 
-**A. Accept an event**
+## 4. What happens in the background (async flows)
 
-```
-POST /events → save event + outbox row (one transaction) → 202 Accepted
-Outbox relay → Service Bus → consumer → one Delivery per subscriber
-```
+**Flow A: the shop sends a message**
 
-The sender waits only for the save. A unique key on (event, subscriber) means that a repeated message creates no second
-delivery.
+1. The shop calls `POST /events` with `order.paid`.
+2. HookRelay saves it and replies immediately. The shop does not wait for the three apps.
+3. In the background, HookRelay finds who wants it and creates three deliveries.
 
-**B. Send a delivery**
+The message and a "to do" note (the outbox) are saved together, so a crash cannot lose the message. Azure Service Bus
+carries it to the background worker.
 
-```
-Worker → claim a due Delivery → POST to the subscriber → Delivered, or Retrying with the next time
-```
+**Flow B: HookRelay delivers it**
 
-- The worker claims a delivery by moving its next attempt time forward. A row version lets only one app copy succeed. If
-  that copy crashes, the delivery becomes due again.
-- Polly adds a timeout and a separate circuit breaker for each subscriber. The long waits between attempts belong to the
-  aggregate, so they survive a restart.
+1. A worker takes a delivery that is ready to send.
+2. It calls the app's URL.
+3. If the app answers, the delivery is `Delivered`. If not, it is `Retrying`, and the next time is saved.
 
-**C. Replay:** a person replays a `Failed` delivery. It becomes `Pending`, and flow B sends it again.
+**Flow C: a person replays a failed message.** It becomes `Pending`, and flow B sends it again.
 
-**Delivery is at-least-once.** If a reply is lost, a subscriber can receive the same event twice. Every request carries the
-delivery ID, so the subscriber can ignore duplicates. The order of events is not guaranteed.
+### What can go wrong?
 
-## 4. Solution layout
+| Problem | What we do |
+|---|---|
+| HookRelay restarts during a 2-hour wait | The next time is saved in the database, so nothing is forgotten |
+| Two copies of HookRelay take the same delivery | The database lets only one of them claim it |
+| An app is very slow | Polly stops waiting after a time limit |
+| An app gets the same message twice | Every message has a delivery ID, so the app can ignore the second one |
+
+## 5. Folder structure
 
 ```
 capstone/
   HookRelay.slnx
-  DESIGN.md
   src/
-    HookRelay.Api/                  starts the app, endpoints
+    HookRelay.Api/                  starts the app, has the endpoints
     Modules/
       Deliveries/
-        Deliveries.Domain/          the aggregate and its rules; references nothing
-        Deliveries.Application/     use cases
-        Deliveries.Infrastructure/  EF Core, Service Bus, HTTP + Polly
+        Deliveries.Domain/          the Delivery object and its rules
+        Deliveries.Application/     actions, such as "send" and "replay"
+        Deliveries.Infrastructure/  database, Service Bus and HTTP calls
       Subscriptions/
-        Subscriptions/              the whole module in one project
-        Subscriptions.Contracts/    the only part other modules may use
+        Subscriptions/              the whole Subscriptions part
+        Subscriptions.Contracts/    the only piece Deliveries may use
   tests/
-    Deliveries.Domain.Tests/
+    Deliveries.Domain.Tests/        tests for the rules
 ```
 
-```
-HookRelay.Api ──► Deliveries.Infrastructure ──► Deliveries.Application ──► Deliveries.Domain
-      │                                                   │
-      └─────────► Subscriptions ──► Subscriptions.Contracts ◄┘
-```
+- **`Deliveries.Domain` uses no other project.** The rules can be tested without a database or a network.
+- **Only Deliveries is split into layers,** because it has the real rules. Subscriptions mostly saves and reads data.
 
-Project references enforce these rules, so breaking one does not compile unless someone adds a reference.
+## 6. Why one app and not microservices?
 
-## 5. Main decisions
+This is a **modular monolith**: one app, divided inside into clear parts. One developer can build, run and deploy it
+easily. If Deliveries gets too busy later, its clear border makes it easier to move into its own app.
 
-| Decision | Why |
-|---|---|
-| Modular monolith, not microservices | One developer and one deployment. If Deliveries must scale separately later, its border already exists |
-| Separate layer projects only for Deliveries | It has the real rules. Subscriptions mostly saves and reads, so layers would add files but no value |
-| One delivery per subscriber | One subscriber that is down does not affect the others |
-| Retry state in the database, not only in Polly | The waits last up to 2 hours and must survive a restart |
+## 7. Later
 
-## 6. Not decided or not included yet
-
-- **Security:** signing the requests, and blocking target URLs that point to internal addresses. Both are needed before real use.
-- **Later:** login, the Angular dashboard, and deleting old deliveries.
+- **Needed before real use:** login, signed messages, and blocking URLs that point to internal systems.
+- **Also planned:** an Angular dashboard to see deliveries and press Replay.
